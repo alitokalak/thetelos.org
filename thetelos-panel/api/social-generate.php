@@ -147,9 +147,10 @@ foreach ($ids as $pid) {
 
     // Caption: alıntı → atıf → link → hashtag. quote ise yazara, insight ise
     // "The Telos özeti" olarak dürüst atıf.
-    $attrib = ($q['kind'] === 'quote' && $author !== '')
-        ? '— ' . $author . ($title ? ', ' . $title : '')
-        : ($author !== '' ? $title . ' — ' . $author : $title);
+    // Başlık zaten "Kitap – Yazar" → atıfta yazar iki kez yazılmasın
+    $bk = $author !== '' ? trim(preg_replace('/\s*[–—-]\s*' . preg_quote($author, '/') . '\s*$/iu', '', $title)) : $title;
+    $attrib = ($q['kind'] === 'quote' && $author !== '') ? '— ' . $author . ($bk ? ', ' . $bk : '')
+            : ($author !== '' ? $bk . ' — ' . $author : $bk);
     $hashtags = sg_hashtags($author, $catname);
     $caption = '“' . $q['text'] . '”' . "\n\n" . $attrib . "\n\n"
              . 'Full summary → ' . $url . "\n\n" . $hashtags;

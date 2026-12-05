@@ -183,8 +183,10 @@ function as_item($pid) {
     $url    = get_permalink($pid);
     $q      = sg_pick_quote($post->post_content);
     if (($q['text'] ?? '') === '') return null;
-    $attrib = ($q['kind'] === 'quote' && $author !== '') ? '— ' . $author . ($title ? ', ' . $title : '')
-            : ($author !== '' ? $title . ' — ' . $author : $title);
+    // Başlık zaten "Kitap – Yazar" → atıfta yazar iki kez yazılmasın
+    $bk = $author !== '' ? trim(preg_replace('/\s*[–—-]\s*' . preg_quote($author, '/') . '\s*$/iu', '', $title)) : $title;
+    $attrib = ($q['kind'] === 'quote' && $author !== '') ? '— ' . $author . ($bk ? ', ' . $bk : '')
+            : ($author !== '' ? $bk . ' — ' . $author : $bk);
     $hashtags = sg_hashtags($author, $catname);
     $caption = '“' . $q['text'] . '”' . "\n\n" . $attrib . "\n\n" . 'Full summary → ' . $url . "\n\n" . $hashtags;
     $tw_tags = '#books #thetelos';
