@@ -202,7 +202,7 @@ function as_item($pid) {
 /* ───────────── Kart: Sosyal sayfasındaki tasarımın (drawCard, "Kitap kapağı") GD karşılığı ─────────────
    1080×1350; kapak varsa rengine göre koyu/açık tema, çerçeveli kapak + gölge; EB Garamond alıntı;
    yazar altın büyük harf, kitap adı; en altta thetelos tırnak ikonu. */
-function as_f($w) { return as_panel_dir() . '/assets/fonts/EBGaramond-' . ($w === 600 ? 'SemiBold' : 'Medium') . '.ttf'; }
+function as_f($w) { return as_panel_dir() . '/assets/fonts/' . ($w === 'sans' ? 'Inter.ttf' : 'EBGaramond-' . ($w === 600 ? 'SemiBold' : 'Medium') . '.ttf'); }
 function as_pt($px) { return $px * 0.75; }   // canvas px → GD punto (96 dpi)
 function as_tw($txt, $px, $w = 500) { $b = imagettfbbox(as_pt($px), 0, as_f($w), $txt); return $b[2] - $b[0]; }
 function as_col($im, $rgb, $a = 1.0) { return imagecolorallocatealpha($im, $rgb[0], $rgb[1], $rgb[2], (int) round((1 - $a) * 127)); }
@@ -315,6 +315,136 @@ function as_card(array $it, $label = '') {
     return $ok ? ["$dir/$name", trailingslashit($up['baseurl']) . 'tls-social/' . gmdate('Y/m') . '/' . $name] : null;
 }
 
+/* ───────────── KAROSEL (Sosyal sayfasındaki drawSlide/makeCarouselCard'ın GD karşılığı) ─────────────
+   Slaytlar: kapak (çerçeveli kapak + alıntı + atıf) → fikir slaytları (DeepSeek, Sosyal sayfasıyla aynı istem
+   ve aynı önbellek tls_carousel_slides_v4; olmazsa özetin kendi cümleleri) → kapanış ("READ THE FULL SUMMARY").
+   Karar: özetin ≥3 bölüm başlığı ve ≥2.500 kelimesi varsa karosel (yalnız Instagram/Facebook), yoksa tek kart. */
+function as_wants_carousel($pid) {
+    $html = (string) get_post_field('post_content', $pid);
+    $h = (int) preg_match_all('/<h[23][\s>]/i', $html);
+    $w = function_exists('tls_digest_words') ? tls_digest_words($pid) : str_word_count(wp_strip_all_tags($html));
+    return $h >= 3 && $w >= 2500;
+}
+function as_slide_points(array $it) {
+    require_once __DIR__ . '/_social-lib.php';
+    $pid = (string) $it['pid'];
+    $sc = get_option('tls_carousel_slides_v4', []); if (!is_array($sc)) $sc = [];
+    if (isset($sc[$pid]) && is_array($sc[$pid]) && count($sc[$pid]) >= 3) return $sc[$pid];
+    $body = (string) get_post_field('post_content', $it['pid']);
+    $n = sg_target_slides($body); $sl = [];
+    @require_once __DIR__ . '/_proto.php';
+    if (function_exists('proto_ds')) {
+        $txt = (string) proto_ds(sg_slide_prompt($it['book'], $it['author'], $body, $n), 380);
+        $sl = sg_parse_slides($txt, $n);
+    }
+    if (count($sl) >= 3) { $sc[$pid] = $sl; update_option('tls_carousel_slides_v4', $sc, false); return $sl; }
+    return sg_pick_points($body, $it['quote'], 4);   // yapay zekâ olmazsa: özetin kendi cümleleri
+}
+function as_theme($cover) {
+    $GOLD = [0xc9, 0xa2, 0x4b];
+    $t = ['light' => false, 'top' => [0x1c, 0x17, 0x12], 'bot' => [0x0d, 0x09, 0x06], 'text' => [[0xef, 0xe9, 0xdc], 1.0],
+          'muted' => [[0xb7, 0xad, 0x9c], 1.0], 'gold' => [$GOLD, 1.0], 'frame' => [$GOLD, .45]];
+    if ($cover) {
+        $s = imagecreatetruecolor(36, 36); imagecopyresampled($s, $cover, 0, 0, 0, 0, 36, 36, imagesx($cover), imagesy($cover));
+        $r = $g = $b = 0; for ($y = 0; $y < 36; $y++) for ($x = 0; $x < 36; $x++) { $c = imagecolorat($s, $x, $y); $r += ($c >> 16) & 255; $g += ($c >> 8) & 255; $b += $c & 255; }
+        imagedestroy($s); $col = [$r / 1296, $g / 1296, $b / 1296];
+        $t['light'] = (0.299 * $col[0] + 0.587 * $col[1] + 0.114 * $col[2]) >= 145;
+        if ($t['light']) { $t['top'] = as_mix($col, [255, 255, 255], .80); $t['bot'] = as_mix($col, [255, 255, 255], .60);
+            $t['text'] = [[0x24, 0x1b, 0x10], 1.0]; $t['muted'] = [[36, 27, 16], .66]; $t['gold'] = [[0x8a, 0x6a, 0x1e], 1.0]; $t['frame'] = [[90, 70, 30], .35]; }
+        else { $t['top'] = as_mix($col, [14, 10, 6], .55); $t['bot'] = as_mix($col, [8, 5, 3], .82); $t['muted'] = [[236, 231, 220], .72]; }
+    }
+    return $t;
+}
+function as_slide_bg($t) {
+    $W = 1080; $H = 1350;
+    $im = imagecreatetruecolor($W, $H); imagealphablending($im, true);
+    for ($y = 0; $y < $H; $y++) { $c = as_mix($t['top'], $t['bot'], $y / ($H - 1)); imageline($im, 0, $y, $W, $y, imagecolorallocate($im, $c[0], $c[1], $c[2])); }
+    $vw = 270; $vh = 338; $v = imagecreatetruecolor($vw, $vh); imagealphablending($v, false); imagesavealpha($v, true);
+    $va = $t['light'] ? .10 : .5; $r0 = $vh * .3; $r1 = $vh * .8;
+    for ($y = 0; $y < $vh; $y++) for ($x = 0; $x < $vw; $x++) {
+        $d = sqrt(($x - $vw / 2) ** 2 + ($y - $vh / 2) ** 2); $f = max(0, min(1, ($d - $r0) / ($r1 - $r0)));
+        imagesetpixel($v, $x, $y, imagecolorallocatealpha($v, 0, 0, 0, (int) round(127 - $f * $va * 127)));
+    }
+    imagecopyresampled($im, $v, 0, 0, 0, 0, $W, $H, $vw, $vh); imagedestroy($v);
+    imagesetthickness($im, 2); imagerectangle($im, 46, 46, $W - 46, $H - 46, as_col($im, $t['frame'][0], $t['frame'][1])); imagesetthickness($im, 1);
+    return $im;
+}
+function as_trunc($s, $px, $w, $maxw) { if (as_tw($s, $px, $w) <= $maxw) return $s; while (as_tw($s . '…', $px, $w) > $maxw && mb_strlen($s) > 4) $s = mb_substr($s, 0, -1); return $s . '…'; }
+function as_save_jpg($im, $pid, $tag) {
+    $up = wp_upload_dir(); $dir = trailingslashit($up['basedir']) . 'tls-social/' . gmdate('Y/m');
+    if (!wp_mkdir_p($dir)) { imagedestroy($im); return null; }
+    $name = 'thetelos-' . (int) $pid . '-' . $tag . '-' . substr(md5(microtime() . $tag), 0, 6) . '.jpg';
+    $ok = imagejpeg($im, "$dir/$name", 92); imagedestroy($im);
+    return $ok ? ["$dir/$name", trailingslashit($up['baseurl']) . 'tls-social/' . gmdate('Y/m') . '/' . $name] : null;
+}
+/** Karosel üretir → [[yol, url], …] ya da null. */
+function as_carousel(array $it, array $points, $label = '') {
+    if (!function_exists('imagecreatetruecolor') || count($points) < 2) return null;
+    $W = 1080; $H = 1350;
+    $cover = as_load_img($it['cover_file'] ?? ''); $t = as_theme($cover);
+    $book = trim(preg_replace('/\s*[–—-]\s*' . preg_quote((string) $it['author'], '/') . '\s*$/iu', '', (string) $it['book']));
+    $defs = array_merge([['k' => 'cover']], array_map(fn($p) => ['k' => 'point', 'text' => $p], $points), [['k' => 'cta']]);
+    $total = count($defs); $out = [];
+    foreach ($defs as $n => $d) {
+        $im = as_slide_bg($t);
+        $tc = as_col($im, $t['text'][0], $t['text'][1]); $mc = as_col($im, $t['muted'][0], $t['muted'][1]); $gc = as_col($im, $t['gold'][0], $t['gold'][1]);
+        $num = ($n + 1) . ' / ' . $total;   // sağ üst sayfa numarası
+        $nw = as_tw($num, 22, 'sans') + 2 * (mb_strlen($num) - 1);
+        as_text_c($im, $num, 22, 'sans', $mc, $W - 70 - $nw / 2, 98, 2);
+        if ($n === 0 && $label !== '') as_text_c($im, mb_strtoupper($label), 22, 600, $gc, $W / 2, 98, 4);
+        if ($d['k'] === 'cover' && $cover) {
+            $sc = min($W * .46 / imagesx($cover), $H * .34 / imagesy($cover));
+            $cw = (int) round(imagesx($cover) * $sc); $ch = (int) round(imagesy($cover) * $sc); $cx = (int) round(($W - $cw) / 2); $cy = 140;
+            $pad = 90; $rx = max(0, $cx - $pad); $ry = max(0, $cy - $pad + 20); $rw = min($W - $rx, $cw + 2 * $pad); $rh = min($H - $ry, $ch + 2 * $pad);
+            $sh = imagecreatetruecolor($rw, $rh); imagecopy($sh, $im, 0, 0, $rx, $ry, $rw, $rh); imagealphablending($sh, true);
+            imagefilledrectangle($sh, $cx - $rx, $cy + 20 - $ry, $cx - $rx + $cw, $cy + 20 - $ry + $ch, imagecolorallocatealpha($sh, 0, 0, 0, 64));
+            $sw = (int) ($rw / 6); $shh = (int) ($rh / 6); $small = imagecreatetruecolor($sw, $shh);
+            imagecopyresampled($small, $sh, 0, 0, 0, 0, $sw, $shh, $rw, $rh); for ($k = 0; $k < 8; $k++) imagefilter($small, IMG_FILTER_GAUSSIAN_BLUR);
+            imagecopyresampled($sh, $small, 0, 0, 0, 0, $rw, $rh, $sw, $shh); imagedestroy($small); imagecopy($im, $sh, $rx, $ry, 0, 0, $rw, $rh); imagedestroy($sh);
+            imagecopyresampled($im, $cover, $cx, $cy, 0, 0, $cw, $ch, imagesx($cover), imagesy($cover));
+            imagerectangle($im, $cx, $cy, $cx + $cw - 1, $cy + $ch - 1, $t['light'] ? imagecolorallocatealpha($im, 0, 0, 0, 109) : imagecolorallocatealpha($im, 255, 255, 255, 109));
+            $quote = '“' . $it['quote'] . '”'; $maxW = $W - 200;
+            $yBook = $H - 210; $yAuthor = $it['author'] !== '' ? $H - 256 : $H - 216; $attrTop = $it['author'] !== '' ? $yAuthor : $yBook;
+            $qt = $cy + $ch + 48; $mb = max(160, ($attrTop - 40) - $qt);
+            $fs = 52; do { $lines = as_wrap($quote, $fs, $maxW); if (count($lines) * $fs * 1.32 <= $mb) break; $fs -= 3; } while ($fs > 28);
+            $lh = $fs * 1.32; $y = $qt + ($mb - count($lines) * $lh) / 2 + $fs * .72;
+            foreach ($lines as $ln) { as_text_c($im, $ln, $fs, 500, $tc, $W / 2, $y); $y += $lh; }
+            if ($it['author'] !== '') as_text_c($im, mb_strtoupper($it['author']), 30, 600, $gc, $W / 2, $yAuthor, 4);
+            if ($book !== '') as_text_c($im, as_trunc($book, 28, 500, $maxW), 28, 500, $mc, $W / 2, $yBook);
+        } elseif ($d['k'] === 'cover') {
+            $quote = '“' . $it['quote'] . '”'; $maxW = $W - 200;
+            $fs = 76; do { $lines = as_wrap($quote, $fs, $maxW); if (count($lines) * $fs * 1.32 <= 760) break; $fs -= 3; } while ($fs > 34);
+            $lh = $fs * 1.32; $y = $H / 2 - (count($lines) * $lh) / 2 + $fs * .7 - 24;
+            foreach ($lines as $ln) { as_text_c($im, $ln, $fs, 500, $tc, $W / 2, $y); $y += $lh; }
+            $y += 30;
+            if ($it['author'] !== '') { as_text_c($im, mb_strtoupper($it['author']), 30, 600, $gc, $W / 2, $y, 4); $y += 44; }
+            if ($book !== '') as_text_c($im, as_trunc($book, 28, 500, $maxW), 28, 500, $mc, $W / 2, $y);
+        } elseif ($d['k'] === 'point') {
+            $maxW = $W - 220; $fs = 58;
+            do { $lines = as_wrap($d['text'], $fs, $maxW); if (count($lines) * $fs * 1.4 <= 800) break; $fs -= 3; } while ($fs > 30);
+            $lh = $fs * 1.4; $y = ($H - count($lines) * $lh) / 2 + $fs * .72;
+            foreach ($lines as $ln) { as_text_c($im, $ln, $fs, 500, $tc, $W / 2, $y); $y += $lh; }
+            $f = $book . ($it['author'] !== '' ? ' · ' . $it['author'] : ''); $fw = $W - 260;
+            $fl = as_wrap($f, 25, $fw); $two = array_slice($fl, 0, 2); if (count($fl) > 2) { $l = $two[1]; while (as_tw($l . '…', 25) > $fw && mb_strlen($l) > 4) $l = mb_substr($l, 0, -1); $two[1] = $l . '…'; }
+            $fy = ($H - 186) - (count($two) - 1) * 34;
+            foreach ($two as $ln) { as_text_c($im, $ln, 25, 500, $mc, $W / 2, $fy); $fy += 34; }
+        } else {
+            $cy = $H * .37;
+            as_text_c($im, 'READ THE FULL SUMMARY', 26, 'sans', $gc, $W / 2, $cy, 5); $cy += 96;
+            as_text_c($im, 'thetelos.org', 66, 600, $tc, $W / 2, $cy); $cy += 76;
+            if ($book !== '') as_text_c($im, as_trunc($book, 30, 500, $W - 240), 30, 500, $mc, $W / 2, $cy); $cy += 56;
+            as_text_c($im, '@thetelos', 24, 'sans', $mc, $W / 2, $cy, 1);
+        }
+        $icon = @imagecreatefrompng(as_panel_dir() . '/assets/social/img-social-icon-' . ($t['light'] ? 'goldlight' : 'gold') . '.png');
+        if ($icon) { imagecopyresampled($im, $icon, (int) (($W - 60) / 2), $H - 132, 0, 0, 60, 60, imagesx($icon), imagesy($icon)); imagedestroy($icon); }
+        $f = as_save_jpg($im, $it['pid'], 's' . ($n + 1));
+        if (!$f) { if ($cover) imagedestroy($cover); return null; }
+        $out[] = $f;
+    }
+    if ($cover) imagedestroy($cover);
+    return $out;
+}
+
 /* ───────────── Gönderim ───────────── */
 function as_http($url, $post = null, $headers = [], $timeout = 40) {
     $ch = curl_init($url);
@@ -396,6 +526,47 @@ function as_post_instagram($text, $img_url) {
     return ['ok' => false, 'error' => 'Instagram (yayın) HTTP ' . $c . ': ' . mb_substr($j['error']['message'] ?? $raw, 0, 200)];
 }
 
+
+/* Karosel gönderimi: Instagram (CAROUSEL kapsayıcı) ve Facebook (çoklu fotoğraf). */
+function as_ig_wait($id, $m) {
+    for ($i = 0; $i < 12; $i++) {
+        $r = as_http('https://graph.facebook.com/' . $m['graph_ver'] . "/$id?fields=status_code&access_token=" . rawurlencode($m['page_token']));
+        $st = $r[1]['status_code'] ?? '';
+        if ($st === 'FINISHED') return true;
+        if ($st === 'ERROR') return false;
+        sleep(3);
+    }
+    return true;
+}
+function as_post_instagram_carousel($text, array $urls) {
+    $m = as_meta(); if (!$m || !$m['ig_user_id']) return ['ok' => false, 'error' => 'Instagram hesabı bağlanmamış'];
+    $kids = [];
+    foreach (array_slice($urls, 0, 10) as $u) {
+        [$c, $j, $raw] = as_graph($m['ig_user_id'] . '/media', ['image_url' => $u, 'is_carousel_item' => 'true'], $m);
+        if (empty($j['id'])) return ['ok' => false, 'error' => 'Instagram slayt HTTP ' . $c . ': ' . mb_substr($j['error']['message'] ?? $raw, 0, 200)];
+        $kids[] = $j['id'];
+    }
+    foreach ($kids as $k) if (!as_ig_wait($k, $m)) return ['ok' => false, 'error' => 'Instagram slayt görselini işleyemedi'];
+    [$c, $j, $raw] = as_graph($m['ig_user_id'] . '/media', ['media_type' => 'CAROUSEL', 'children' => implode(',', $kids), 'caption' => $text], $m);
+    if (empty($j['id'])) return ['ok' => false, 'error' => 'Instagram karosel HTTP ' . $c . ': ' . mb_substr($j['error']['message'] ?? $raw, 0, 200)];
+    as_ig_wait($j['id'], $m);
+    [$c, $j2, $raw] = as_graph($m['ig_user_id'] . '/media_publish', ['creation_id' => $j['id']], $m);
+    if (!empty($j2['id'])) return ['ok' => true, 'remote' => 'instagram:' . $j2['id']];
+    return ['ok' => false, 'error' => 'Instagram (yayın) HTTP ' . $c . ': ' . mb_substr($j2['error']['message'] ?? $raw, 0, 200)];
+}
+function as_post_facebook_carousel($text, array $urls) {
+    $m = as_meta(); if (!$m || !$m['page_id']) return ['ok' => false, 'error' => 'Facebook sayfa anahtarı girilmemiş'];
+    $p = ['message' => $text];
+    foreach (array_values(array_slice($urls, 0, 10)) as $i => $u) {
+        [$c, $j, $raw] = as_graph($m['page_id'] . '/photos', ['url' => $u, 'published' => 'false'], $m);
+        if (empty($j['id'])) return ['ok' => false, 'error' => 'Facebook fotoğraf HTTP ' . $c . ': ' . mb_substr($j['error']['message'] ?? $raw, 0, 200)];
+        $p["attached_media[$i]"] = json_encode(['media_fbid' => $j['id']]);
+    }
+    [$c, $j, $raw] = as_graph($m['page_id'] . '/feed', $p, $m);
+    if (!empty($j['id'])) return ['ok' => true, 'remote' => 'https://www.facebook.com/' . $j['id']];
+    return ['ok' => false, 'error' => 'Facebook HTTP ' . $c . ': ' . mb_substr($j['error']['message'] ?? $raw, 0, 200)];
+}
+
 /* ───────────── Tek slotu çalıştır ───────────── */
 /** $force_draft=true: panelden "örnek üret" — her zaman taslak. Dönüş: log kaydı. */
 function as_run_slot($platform, $slot_key = '', $force_draft = false) {
@@ -426,11 +597,22 @@ function as_run_slot($platform, $slot_key = '', $force_draft = false) {
         }
         $e['pid'] = $it['pid']; $e['url'] = $it['url'];
         $e['text'] = $platform === 'x' ? $it['tweet'] : $it['caption'];
-        $card = as_card($it, $label);
-        if (!$card) { $e['error'] = 'görsel üretilemedi'; as_log_add($e); return $e; }
-        $e['img'] = $card[1];
+        // Biçim: içeriğe göre KAROSEL ya da TEK KART (X her zaman tek kart — X en çok 4 görsel alır)
+        $slides = null;
+        if ($platform !== 'x' && as_wants_carousel($it['pid'])) {
+            $pts = as_slide_points($it);
+            if (count($pts) >= 3) $slides = as_carousel($it, $pts, $label);
+        }
+        if ($slides) {
+            $e['format'] = 'carousel'; $e['img'] = $slides[0][1]; $e['imgs'] = array_map(fn($f) => $f[1], $slides);
+        } else {
+            $card = as_card($it, $label);
+            if (!$card) { $e['error'] = 'görsel üretilemedi'; as_log_add($e); return $e; }
+            $e['format'] = 'single'; $e['img'] = $card[1];
+        }
         if (!$live) { $e['status'] = 'draft'; as_log_add($e); return $e; }
-        $r = $platform === 'x' ? as_post_x($e['text'], $card[0])
+        if ($slides) $r = $platform === 'facebook' ? as_post_facebook_carousel($e['text'], $e['imgs']) : as_post_instagram_carousel($e['text'], $e['imgs']);
+        else $r = $platform === 'x' ? as_post_x($e['text'], $card[0])
            : ($platform === 'facebook' ? as_post_facebook($e['text'], $card[1]) : as_post_instagram($e['text'], $card[1]));
         if (!empty($r['ok'])) {
             $e['status'] = 'posted'; $e['remote'] = $r['remote'] ?? '';

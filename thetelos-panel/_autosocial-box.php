@@ -32,6 +32,8 @@
 .as-card .m{color:var(--muted);font-size:11px}
 .as-card details summary{cursor:pointer;color:var(--tls-gold);font-size:11px}
 .as-card pre{white-space:pre-wrap;font-family:inherit;font-size:11px;margin:6px 0 0;line-height:1.45;max-height:180px;overflow:auto;color:var(--text)}
+.as-thumbs{display:flex;gap:4px;padding:6px;background:#14100c;overflow-x:auto}.as-thumbs img{width:44px;aspect-ratio:4/5;border-radius:3px;flex:0 0 auto}
+.as-fmt{background:rgba(90,160,255,.18);color:#7fb4ff}
 .as-tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .as-t-draft{background:rgba(184,146,42,.2);color:var(--tls-gold)}.as-t-posted{background:rgba(63,177,104,.2);color:#3fb168}
 .as-t-error{background:rgba(224,96,96,.2);color:#e06060}.as-t-skipped{background:rgba(150,150,150,.2);color:#aaa}
@@ -41,7 +43,7 @@
   <div class="as-head">
     <div>
       <h3 class="as-title">🤖 Otomatik paylaşım <span class="as-pill" id="as-pill">…</span></h3>
-      <div class="as-sub" id="as-sub">Bu sayfadaki alıntı, kart ve caption her gün kendiliğinden hazırlanır.</div>
+      <div class="as-sub" id="as-sub">Bu sayfadaki alıntı, kart/karosel ve caption her gün kendiliğinden hazırlanır. Uzun ve bölümlü özetler Instagram/Facebook'ta karosel, diğerleri tek kart olur.</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center">
       <button class="btn" id="as-b-mode">…</button>
@@ -99,7 +101,8 @@ async function load(){
   q('#as-info').innerHTML='Son çalışma: '+esc(r.last_tick||'henüz yok')+(cronOld?' · <span class="as-bad">zamanlayıcı (cron) çalışmıyor — son: '+esc(r.cron_last||'hiç')+'</span>':' · cron ✓');
   q('#as-count').textContent=r.log.length?r.log.length+' kayıt':'';
   q('#as-log').innerHTML=r.log.map(e=>`<div class="as-card">${e.img?`<a href="${esc(e.img)}" target="_blank"><img src="${esc(e.img)}" loading="lazy"></a>`:''}
-    <div class="b"><div><span class="as-tag as-t-${esc(e.status)}">${esc(STN[e.status]||e.status)}</span> <b>${esc(PF[e.platform]||e.platform)}</b>${e.kind==='born'?' · <span class="as-gold">bugün doğan</span>':''}</div>
+    ${(e.imgs&&e.imgs.length>1)?`<div class="as-thumbs">${e.imgs.map(u=>`<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" loading="lazy"></a>`).join('')}</div>`:''}
+    <div class="b"><div><span class="as-tag as-t-${esc(e.status)}">${esc(STN[e.status]||e.status)}</span> <b>${esc(PF[e.platform]||e.platform)}</b>${e.format==='carousel'?` <span class="as-tag as-fmt">karosel · ${(e.imgs||[]).length}</span>`:''}${e.kind==='born'?' · <span class="as-gold">bugün doğan</span>':''}</div>
     <div class="t" title="${esc(e.title)}">${e.url?`<a href="${esc(e.url)}" target="_blank" style="color:inherit">${esc(e.title)}</a>`:esc(e.title)}</div>
     <div class="m">${esc(e.when)}${e.remote&&e.remote.startsWith('http')?` · <a href="${esc(e.remote)}" target="_blank">paylaşımı aç ↗</a>`:''}</div>
     ${e.error?`<div class="as-bad">${esc(e.error)}</div>`:''}
