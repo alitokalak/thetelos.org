@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); $out(['ok'
 
 if ($a === 'save_meta') {
     $tok = trim((string) ($_POST['token'] ?? ''));
-    $ver = preg_match('/^v\d+\.\d+$/', (string) ($_POST['ver'] ?? '')) ? $_POST['ver'] : 'v23.0';
+    $ver = preg_match('/^v\d+\.\d+$/', (string) ($_POST['ver'] ?? '')) ? $_POST['ver'] : 'v27.0';
     if ($tok === '') $out(['ok' => false, 'error' => 'Token boş.']);
     // Token'ın yönettiği sayfalar → ilk sayfa (ya da adı "telos" geçen) + o sayfanın sayfa token'ı ve Instagram hesabı
     $r = as_http("https://graph.facebook.com/$ver/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=50&access_token=" . rawurlencode($tok));

@@ -332,7 +332,7 @@ function as_meta() {
     if (!is_file(as_meta_file())) return null;
     $d = @include as_meta_file();
     if (!is_array($d) || empty($d['page_token'])) return null;
-    return $d + ['graph_ver' => 'v23.0', 'page_id' => '', 'ig_user_id' => ''];
+    return $d + ['graph_ver' => 'v27.0', 'page_id' => '', 'ig_user_id' => ''];
 }
 function as_graph($path, $params, $m) {
     $params['access_token'] = $m['page_token'];
