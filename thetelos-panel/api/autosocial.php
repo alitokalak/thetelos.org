@@ -87,4 +87,11 @@ if ($a === 'sample') {
     $out(['ok' => ($e['status'] ?? '') === 'draft', 'entry' => $e, 'error' => $e['error'] ?? '']);
 }
 
+if ($a === 'post_now') {   // panelden "Şimdi paylaş": modu beklemeden GERÇEKTEN paylaşır (deneme için)
+    $pf = (string) ($_POST['platform'] ?? '');
+    if (!isset(AS_SLOTS[$pf])) $out(['ok' => false, 'error' => 'platform?']);
+    $e = as_run_slot($pf, 'elle ' . wp_date('Y-m-d H:i', null, new DateTimeZone(AS_TZ)), false, true);
+    $out(['ok' => ($e['status'] ?? '') === 'posted', 'entry' => $e, 'error' => $e['error'] ?? '']);
+}
+
 $out(['ok' => false, 'error' => 'bilinmeyen işlem']);

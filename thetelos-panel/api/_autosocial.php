@@ -23,10 +23,10 @@ const AS_NEW_DAYS    = 14;
 const AS_MIN_WORDS   = 1500;
 const AS_LOG_MAX     = 800;
 // Slotlar (TR saati). DeepSeek yoğun saatleri (hafta içi TR 09–13) dışında; platformların yoğun saatleri.
-const AS_SLOTS = [
-    'x'         => ['08:45', '21:15'],
-    'facebook'  => ['13:30'],
-    'instagram' => ['20:00'],
+const AS_SLOTS = [   // kullanıcı isteği (5.12): her gün sabah 09:00 (TR); aynı saatteki slotlar ardışık tiklerde işlenir
+    'x'         => ['09:00'],
+    'instagram' => ['09:00'],
+    'facebook'  => ['09:00'],
 ];
 
 function as_panel_dir() { return dirname(__DIR__); }
@@ -569,13 +569,12 @@ function as_post_facebook_carousel($text, array $urls) {
 
 /* ───────────── Tek slotu çalıştır ───────────── */
 /** $force_draft=true: panelden "örnek üret" — her zaman taslak. Dönüş: log kaydı. */
-function as_run_slot($platform, $slot_key = '', $force_draft = false) {
+function as_run_slot($platform, $slot_key = '', $force_draft = false, $force_live = false) {
     $cfg = as_cfg();
-    $live = !$force_draft && $cfg['mode'] === 'live';
+    $live = $force_live || (!$force_draft && $cfg['mode'] === 'live');
     $e = ['platform' => $platform, 'slot' => $slot_key, 'pid' => 0, 'kind' => 'article', 'status' => 'error'];
     try {
-        $born = ($platform === 'facebook' || ($platform === 'x' && substr($slot_key, -5) === AS_SLOTS['x'][1]))
-              ? as_pick_birthday($platform) : null;
+        $born = in_array($platform, ['facebook', 'x'], true) ? as_pick_birthday($platform) : null;
         $it = $born ? as_item($born['pid']) : null;
         $label = '';
         if ($it) {

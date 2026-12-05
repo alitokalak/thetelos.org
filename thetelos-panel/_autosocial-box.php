@@ -57,7 +57,8 @@
         <label class="as-sw" title="Bu platformda otomatik paylaşım"><input type="checkbox" id="as-c-<?= $k ?>"><span></span></label></div>
       <small id="as-s-<?= $k ?>">…</small>
       <small id="as-t-<?= $k ?>">…</small>
-      <button class="as-link" data-as="<?= $k ?>">Örnek üret (paylaşmaz) →</button>
+      <div style="display:flex;gap:12px"><button class="as-link" data-as="<?= $k ?>">Örnek üret (paylaşmaz)</button>
+        <button class="as-link" data-now="<?= $k ?>" style="color:#3fb168">Şimdi paylaş →</button></div>
     </div>
     <?php endforeach; ?>
   </div>
@@ -116,6 +117,7 @@ q('#as-b-mode').onclick=async()=>{
 q('#as-b-showmeta').onclick=()=>{const r=q('#as-meta-row');r.style.display=r.style.display==='flex'?'none':'flex';};
 q('#as-b-meta').onclick=async()=>{const t=q('#as-meta-token').value.trim();if(!t){st('Önce token yapıştırın.');return;}st('Bağlanıyor…');const r=await asPost({action:'save_meta',token:t});q('#as-meta-token').value='';st(r.ok?'✓ Bağlandı — '+r.page+' · Instagram: '+r.ig:'✗ '+r.error);load();};
 document.querySelectorAll('[data-as]').forEach(b=>b.onclick=async()=>{st(PF[b.dataset.as]+' örneği hazırlanıyor…');const r=await asPost({action:'sample',platform:b.dataset.as});st(r.ok?'✓ Örnek hazır (aşağıda).':'✗ '+(r.error||'olmadı'));load();});
+document.querySelectorAll('[data-now]').forEach(b=>b.onclick=async()=>{const p=b.dataset.now;if(!confirm(PF[p]+' hesabında ŞİMDİ gerçekten paylaşılsın mı?'))return;st(PF[p]+' paylaşılıyor… (1-2 dk sürebilir)');const r=await asPost({action:'post_now',platform:p});st(r.ok?'✓ '+PF[p]+' paylaşıldı.':'✗ '+PF[p]+': '+(r.error||'olmadı'));load();});
 load();
 })();
 </script>
