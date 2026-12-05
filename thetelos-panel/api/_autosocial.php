@@ -7,9 +7,10 @@
  *   1) İçerik seç: son 14 günde yayınlanan yazılar öncelikli, sonra eski yazılar sırayla.
  *      Aynı yazı aynı platformda 30 gün içinde tekrar paylaşılmaz (kayıt: tls_autosocial_log).
  *      X'in akşam slotunda ve Facebook'ta: bugün doğan bir yazarın sitede özeti varsa "Born on this day".
- *   2) Metin: platforma özel (X kısa, IG açıklamalı + hashtag, FB orta) — DeepSeek, YALNIZ yazının
- *      kendi özetinden; uydurma yok, clickbait yok. "Born on this day" metni şablondur (Wikidata tarihi).
- *   3) Görsel kart: marka renkleri + DM Serif Display / DM Sans + logo (GD ile PNG), uploads/tls-social/.
+ *   2) Metin + alıntı: Sosyal sayfasının (İçerik → Sosyal) AYNI kuralları (_social-lib.php: sg_pick_quote,
+ *      sg_hashtags; caption/tweet biçimi aynı). Yapay zekâ yok → uydurma yok, maliyet yok.
+ *   3) Görsel kart: Sosyal sayfasındaki tasarımın (drawCard, "Kitap kapağı") GD karşılığı — EB Garamond,
+ *      kapak rengine göre tema, çerçeveli kapak, altın yazar adı, tırnak ikonu. JPEG, uploads/tls-social/.
  *   4) TASLAK modunda yalnız kaydedilir (panelde görünür); CANLI modda gönderilir.
  *   5) Hata → o slot atlanır, kayda yazılır; sistem durmaz.
  *
@@ -79,8 +80,13 @@ function as_post_ok($pid) {
     return $w >= AS_MIN_WORDS;
 }
 
-function as_pick_article($platform) {
+function as_pick_article($platform, array $skip = []) {
     $used = as_recent_ids($platform);
+    foreach ($skip as $sp) $used[(int) $sp] = 1;
+    if ($platform === 'x') {   // Sosyal sayfasından elle X'e atılanlar da 30 gün tekrar edilmez
+        $sh = get_option('tls_social_shared', []);
+        foreach ((is_array($sh) ? $sh : []) as $sp => $v) if ((int) ($v['t'] ?? 0) > time() - AS_NODUP_DAYS * DAY_IN_SECONDS) $used[(int) $sp] = 1;
+    }
     // 1) Yeni yazılar (son 14 gün) — en yeniden eskiye
     $q = get_posts(['post_type' => 'post', 'post_status' => 'publish', 'numberposts' => 60, 'fields' => 'ids',
                     'orderby' => 'date', 'order' => 'DESC',
@@ -162,122 +168,148 @@ function as_pick_birthday($platform) {
     return null;
 }
 
-/* ───────────── Metin ───────────── */
-function as_source_text($pid) {
-    $ex = trim(wp_strip_all_tags((string) get_post_field('post_excerpt', $pid)));
-    $body = trim(preg_replace('/\s+/', ' ', wp_strip_all_tags((string) get_post_field('post_content', $pid))));
-    return [$ex, mb_substr($body, 0, 2200)];
+/* ───────────── İçerik (Sosyal sayfasıyla AYNI kurallar: _social-lib.php) ─────────────
+   Alıntı: yazıdaki gerçek <blockquote> ya da özetin kendi cümlesi (sg_pick_quote) — yapay zekâ yok.
+   Caption / tweet / hashtag biçimi Sosyal sayfasındakinin aynısı. */
+function as_item($pid) {
+    require_once __DIR__ . '/_social-lib.php';
+    $post = get_post($pid);
+    if (!$post) return null;
+    $title  = html_entity_decode(get_the_title($pid), ENT_QUOTES, 'UTF-8');
+    $terms  = get_the_terms($pid, 'authors');
+    $author = (!empty($terms) && !is_wp_error($terms)) ? $terms[0]->name : (as_title_parts($pid)[1] ?? '');
+    $cats   = get_the_category($pid);
+    $catname= !empty($cats) ? $cats[0]->name : '';
+    $url    = get_permalink($pid);
+    $q      = sg_pick_quote($post->post_content);
+    if (($q['text'] ?? '') === '') return null;
+    $attrib = ($q['kind'] === 'quote' && $author !== '') ? '— ' . $author . ($title ? ', ' . $title : '')
+            : ($author !== '' ? $title . ' — ' . $author : $title);
+    $hashtags = sg_hashtags($author, $catname);
+    $caption = '“' . $q['text'] . '”' . "\n\n" . $attrib . "\n\n" . 'Full summary → ' . $url . "\n\n" . $hashtags;
+    $tw_tags = '#books #thetelos';
+    $budget = 280 - (mb_strlen($attrib) + mb_strlen($tw_tags) + 23 + 8);
+    $tq = $q['text']; if (mb_strlen($tq) > $budget) $tq = mb_substr($tq, 0, max(20, $budget - 1)) . '…';
+    $tweet = '“' . $tq . '”' . "\n\n" . $attrib . "\n\n" . $url . ' ' . $tw_tags;
+    $thumb = get_post_thumbnail_id($pid);
+    return ['pid' => $pid, 'title' => $title, 'book' => $title, 'author' => $author, 'url' => $url,
+            'quote' => $q['text'], 'quote_kind' => $q['kind'], 'caption' => $caption, 'tweet' => $tweet,
+            'cover_file' => $thumb ? (string) get_attached_file($thumb) : ''];
 }
 
-function as_hashtags($pid) {
-    $tags = ['#philosophy', '#books', '#booksummary', '#thetelos'];
-    foreach (wp_get_post_categories($pid, ['fields' => 'names']) as $c) {
-        $h = '#' . preg_replace('/[^a-z0-9]/i', '', ucwords(strtolower((string) $c)));
-        if (strlen($h) > 3 && strlen($h) < 30) array_unshift($tags, $h);
+/* ───────────── Kart: Sosyal sayfasındaki tasarımın (drawCard, "Kitap kapağı") GD karşılığı ─────────────
+   1080×1350; kapak varsa rengine göre koyu/açık tema, çerçeveli kapak + gölge; EB Garamond alıntı;
+   yazar altın büyük harf, kitap adı; en altta thetelos tırnak ikonu. */
+function as_f($w) { return as_panel_dir() . '/assets/fonts/EBGaramond-' . ($w === 600 ? 'SemiBold' : 'Medium') . '.ttf'; }
+function as_pt($px) { return $px * 0.75; }   // canvas px → GD punto (96 dpi)
+function as_tw($txt, $px, $w = 500) { $b = imagettfbbox(as_pt($px), 0, as_f($w), $txt); return $b[2] - $b[0]; }
+function as_col($im, $rgb, $a = 1.0) { return imagecolorallocatealpha($im, $rgb[0], $rgb[1], $rgb[2], (int) round((1 - $a) * 127)); }
+function as_mix($c, $t, $f) { return [(int) round($c[0] + ($t[0] - $c[0]) * $f), (int) round($c[1] + ($t[1] - $c[1]) * $f), (int) round($c[2] + ($t[2] - $c[2]) * $f)]; }
+function as_text_c($im, $txt, $px, $w, $col, $cx, $y, $spacing = 0) {
+    if ($spacing <= 0) { imagettftext($im, as_pt($px), 0, (int) round($cx - as_tw($txt, $px, $w) / 2), (int) round($y), $col, as_f($w), $txt); return; }
+    $chars = preg_split('//u', $txt, -1, PREG_SPLIT_NO_EMPTY); $tot = 0; $ws = [];
+    foreach ($chars as $ch) { $ws[] = as_tw($ch, $px, $w); }
+    $tot = array_sum($ws) + $spacing * (count($chars) - 1);
+    $x = $cx - $tot / 2;
+    foreach ($chars as $i => $ch) { imagettftext($im, as_pt($px), 0, (int) round($x), (int) round($y), $col, as_f($w), $ch); $x += $ws[$i] + $spacing; }
+}
+function as_wrap($text, $px, $maxw, $w = 500) {
+    $out = []; $ln = '';
+    foreach (preg_split('/\s+/u', trim($text)) as $word) {
+        $t = $ln === '' ? $word : "$ln $word";
+        if (as_tw($t, $px, $w) > $maxw && $ln !== '') { $out[] = $ln; $ln = $word; } else $ln = $t;
     }
-    return array_slice(array_values(array_unique($tags)), 0, 7);
+    if ($ln !== '') $out[] = $ln;
+    return $out;
+}
+function as_load_img($f) {
+    if (!$f || !is_file($f)) return null;
+    $d = @file_get_contents($f); if (!$d) return null;
+    $im = @imagecreatefromstring($d); return $im ?: null;
 }
 
-/** Üç platformun metnini üretir. Dönüş: ['x'=>..,'instagram'=>..,'facebook'=>..] ya da hata için null. */
-function as_texts_article($pid, &$err = '') {
-    [$book, $author] = as_title_parts($pid);
-    [$ex, $body] = as_source_text($pid);
-    $url = get_permalink($pid);
-    $prompt = "You write social media posts for The Telos (thetelos.org), a serious website of long book summaries.\n"
-        . "BOOK: \"$book\"" . ($author ? " by $author" : '') . "\n"
-        . "SUMMARY EXCERPT (the ONLY source you may use):\n$ex\n\n$body\n\n"
-        . "Write three posts in ENGLISH about this summary. Tone: serious, intellectual, precise. NO clickbait, NO hype words "
-        . "(\"mind-blowing\", \"you won't believe\", \"must-read\"), NO emojis, NO questions to the reader as hooks. "
-        . "Use ONLY facts found in the source above; never invent quotes, dates or claims. Do not include any URL or hashtag.\n"
-        . "- x: one or two sentences, max 220 characters, stating the book's central idea.\n"
-        . "- instagram: 70–120 words in 2 short paragraphs: what the book argues and why it matters intellectually. End with: Read the full summary on thetelos.org.\n"
-        . "- facebook: 45–80 words, one paragraph, then a final short sentence inviting to read the full summary.\n"
-        . "Return JSON only: {\"x\":\"...\",\"instagram\":\"...\",\"facebook\":\"...\"}";
-    $prev = $GLOBALS['ds_think'] ?? null; $GLOBALS['ds_think'] = false;
-    $a = function_exists('tv_ask') ? tv_ask($prompt, 900, 90, 'deepseek') : ['ok' => false, 'error' => 'tv_ask yok'];
-    $GLOBALS['ds_think'] = $prev;
-    $j = !empty($a['ok']) ? tv_json($a['text'] ?? '') : null;
-    if (!is_array($j) || empty($j['x']) || empty($j['instagram']) || empty($j['facebook'])) {
-        $err = 'metin üretilemedi: ' . ($a['error'] ?? 'geçersiz JSON'); return null;
-    }
-    $clean = fn($s) => trim(preg_replace('/https?:\/\/\S+|#\w+/u', '', (string) $s));
-    $x = $clean($j['x']); if (mb_strlen($x) > 250) $x = rtrim(mb_substr($x, 0, 247)) . '…';
-    $tags = as_hashtags($pid);
-    return [
-        'x'         => $x . "\n\n" . $url,
-        'instagram' => $clean($j['instagram']) . "\n\n" . implode(' ', $tags),
-        'facebook'  => $clean($j['facebook']) . "\n\n" . $url,
-    ];
-}
-
-function as_texts_born($pid, $name, $year) {
-    [$book] = as_title_parts($pid);
-    [$ex] = as_source_text($pid);
-    $url = get_permalink($pid);
-    $y = $year !== '' ? ' (' . (strpos($year, '-') === 0 ? substr($year, 1) . ' BC' : $year) . ')' : '';
-    $base = "Born on this day: $name$y.";
-    $read = "On The Telos: a long summary of “{$book}”.";
-    return [
-        'x'         => "$base $read\n\n$url",
-        'instagram' => "$base\n\n$read" . ($ex ? "\n\n$ex" : '') . "\n\nRead the full summary on thetelos.org.\n\n" . implode(' ', as_hashtags($pid)),
-        'facebook'  => "$base\n\n$read" . ($ex ? " $ex" : '') . "\n\n$url",
-    ];
-}
-
-/* ───────────── Görsel kart (GD) ───────────── */
-function as_font($w) { return as_panel_dir() . '/assets/fonts/' . ($w === 'serif' ? 'DMSerifDisplay-Regular.ttf' : 'DMSans.ttf'); }
-
-function as_wrap($text, $font, $size, $maxw) {
-    $words = preg_split('/\s+/u', trim($text)); $lines = []; $cur = '';
-    foreach ($words as $w) {
-        $try = $cur === '' ? $w : "$cur $w";
-        $bb = imagettfbbox($size, 0, $font, $try);
-        if (($bb[2] - $bb[0]) > $maxw && $cur !== '') { $lines[] = $cur; $cur = $w; } else $cur = $try;
-    }
-    if ($cur !== '') $lines[] = $cur;
-    return $lines;
-}
-
-/** Kart üretir; dönüş [dosya yolu, public URL] ya da null. $wide=true → 1200×675 (X), değilse 1080×1350 (IG/FB). */
-function as_card($pid, $label, $title, $sub, $wide = false) {
+/** Kart üretir → [dosya yolu, public URL] ya da null. $label: kart üstünde küçük not (ör. "Born on this day"). */
+function as_card(array $it, $label = '') {
     if (!function_exists('imagecreatetruecolor')) return null;
-    [$W, $H] = $wide ? [1200, 675] : [1080, 1350];
-    $im = imagecreatetruecolor($W, $H);
-    imagealphablending($im, true); imagesavealpha($im, true);
-    $bg = imagecolorallocate($im, 0xF5, 0xF3, 0xEE);
-    $ink = imagecolorallocate($im, 0x1A, 0x18, 0x14);
-    $gold = imagecolorallocate($im, 0xB8, 0x92, 0x2A);
-    $muted = imagecolorallocate($im, 0x6B, 0x65, 0x60);
-    imagefilledrectangle($im, 0, 0, $W, $H, $bg);
-    $pad = $wide ? 80 : 96;
-    imagefilledrectangle($im, $pad, $pad, $pad + 70, $pad + 5, $gold);          // altın çizgi
-    imagettftext($im, $wide ? 18 : 22, 0, $pad, $pad + ($wide ? 50 : 62), $gold, as_font('sans'), mb_strtoupper($label));
-
-    // Başlık: sığana kadar küçült (en çok 5 satır)
-    $serif = as_font('serif'); $size = $wide ? 60 : 84; $maxw = $W - 2 * $pad;
-    do { $lines = as_wrap($title, $serif, $size, $maxw); $size -= 4; } while (count($lines) > ($wide ? 3 : 5) && $size > 30);
-    $size += 4; $lh = (int) round($size * 1.25);
-    $y = $wide ? $pad + 140 : (int) ($H * 0.36);
-    foreach ($lines as $ln) { imagettftext($im, $size, 0, $pad, $y, $ink, $serif, $ln); $y += $lh; }
-    if ($sub !== '') imagettftext($im, $wide ? 26 : 34, 0, $pad, $y + ($wide ? 14 : 24), $muted, as_font('sans'), $sub);
-
-    // Logo (sağ alt değil: sol alt) + site adresi sağ alt
-    $logo = dirname(as_panel_dir()) . '/assets/img/thetelos_wordmark_email.png';
-    if (!is_file($logo)) $logo = ABSPATH . 'wp-content/themes/' . get_template() . '/assets/img/thetelos_wordmark_email.png';
-    if (is_file($logo) && ($lg = @imagecreatefrompng($logo))) {
-        $lw = $wide ? 220 : 280; $lhh = (int) round(imagesy($lg) * $lw / imagesx($lg));
-        imagecopyresampled($im, $lg, $pad, $H - $pad - $lhh, 0, 0, $lw, $lhh, imagesx($lg), imagesy($lg));
-        imagedestroy($lg);
+    $W = 1080; $H = 1350;
+    $GOLD = [0xc9, 0xa2, 0x4b]; $CREAM = [0xef, 0xe9, 0xdc];
+    $cover = as_load_img($it['cover_file'] ?? '');
+    $light = false; $bgTop = [0x1c, 0x17, 0x12]; $bgBot = [0x0d, 0x09, 0x06];
+    $cText = [$CREAM, 1.0]; $cMuted = [[236, 231, 220], .72]; $cGold = [$GOLD, 1.0]; $cFrame = [$GOLD, .45];
+    if ($cover) {
+        $s = imagecreatetruecolor(36, 36); imagecopyresampled($s, $cover, 0, 0, 0, 0, 36, 36, imagesx($cover), imagesy($cover));
+        $r = $g = $b = 0; for ($y = 0; $y < 36; $y++) for ($x = 0; $x < 36; $x++) { $c = imagecolorat($s, $x, $y); $r += ($c >> 16) & 255; $g += ($c >> 8) & 255; $b += $c & 255; }
+        imagedestroy($s); $col = [$r / 1296, $g / 1296, $b / 1296];
+        $l = 0.299 * $col[0] + 0.587 * $col[1] + 0.114 * $col[2];
+        $light = $l >= 145;
+        if ($light) { $bgTop = as_mix($col, [255, 255, 255], .78); $bgBot = as_mix($col, [255, 255, 255], .55);
+            $cText = [[0x24, 0x1b, 0x10], 1.0]; $cMuted = [[36, 27, 16], .66]; $cGold = [[0x8a, 0x6a, 0x1e], 1.0]; $cFrame = [[90, 70, 30], .35]; }
+        else { $bgTop = as_mix($col, [14, 10, 6], .55); $bgBot = as_mix($col, [8, 5, 3], .82); }
     }
-    $site = 'thetelos.org'; $fs = $wide ? 20 : 24;
-    $bb = imagettfbbox($fs, 0, as_font('sans'), $site);
-    imagettftext($im, $fs, 0, $W - $pad - ($bb[2] - $bb[0]), $H - $pad - 8, $muted, as_font('sans'), $site);
+    $im = imagecreatetruecolor($W, $H); imagealphablending($im, true);
+    for ($y = 0; $y < $H; $y++) { $c = as_mix($bgTop, $bgBot, $y / ($H - 1)); imageline($im, 0, $y, $W, $y, imagecolorallocate($im, $c[0], $c[1], $c[2])); }
+    // vinyet (küçük katmanda hesapla, büyüt)
+    $vw = 270; $vh = 338; $v = imagecreatetruecolor($vw, $vh); imagealphablending($v, false); imagesavealpha($v, true);
+    $va = $light ? .10 : .5; $r0 = $vh * .3; $r1 = $vh * .8;
+    for ($y = 0; $y < $vh; $y++) for ($x = 0; $x < $vw; $x++) {
+        $d = sqrt(($x - $vw / 2) ** 2 + ($y - $vh / 2) ** 2); $f = max(0, min(1, ($d - $r0) / ($r1 - $r0)));
+        imagesetpixel($v, $x, $y, imagecolorallocatealpha($v, 0, 0, 0, (int) round(127 - $f * $va * 127)));
+    }
+    imagecopyresampled($im, $v, 0, 0, 0, 0, $W, $H, $vw, $vh); imagedestroy($v);
+    imagesetthickness($im, 2); imagerectangle($im, 46, 46, $W - 46, $H - 46, as_col($im, $cFrame[0], $cFrame[1])); imagesetthickness($im, 1);
+
+    $topMargin = 132; $quoteTop = $topMargin + 20;
+    if ($cover) {
+        $sc = min($W * .46 / imagesx($cover), $H * .40 / imagesy($cover));
+        $cw = (int) round(imagesx($cover) * $sc); $ch = (int) round(imagesy($cover) * $sc);
+        $cx = (int) round(($W - $cw) / 2); $cy = $topMargin;
+        // yumuşak gölge (canvas: rgba(0,0,0,.5), blur 42, y+20): bölgeyi küçült → bulanıklaştır → büyüt
+        $pad = 90; $rx = max(0, $cx - $pad); $ry = max(0, $cy - $pad + 20); $rw = min($W - $rx, $cw + 2 * $pad); $rh = min($H - $ry, $ch + 2 * $pad);
+        $sh = imagecreatetruecolor($rw, $rh); imagecopy($sh, $im, 0, 0, $rx, $ry, $rw, $rh); imagealphablending($sh, true);
+        imagefilledrectangle($sh, $cx - $rx, $cy + 20 - $ry, $cx - $rx + $cw, $cy + 20 - $ry + $ch, imagecolorallocatealpha($sh, 0, 0, 0, 64));
+        $sw = (int) ($rw / 6); $shh = (int) ($rh / 6); $small = imagecreatetruecolor($sw, $shh);
+        imagecopyresampled($small, $sh, 0, 0, 0, 0, $sw, $shh, $rw, $rh);
+        for ($k = 0; $k < 8; $k++) imagefilter($small, IMG_FILTER_GAUSSIAN_BLUR);
+        imagecopyresampled($sh, $small, 0, 0, 0, 0, $rw, $rh, $sw, $shh); imagedestroy($small);
+        imagecopy($im, $sh, $rx, $ry, 0, 0, $rw, $rh); imagedestroy($sh);
+        $cv = imagecreatetruecolor($cw, $ch); imagealphablending($cv, false); imagesavealpha($cv, true);
+        imagecopyresampled($cv, $cover, 0, 0, 0, 0, $cw, $ch, imagesx($cover), imagesy($cover));
+        $rad = 10; $tr = imagecolorallocatealpha($cv, 0, 0, 0, 127);
+        foreach ([[0, 0], [$cw - $rad, 0], [0, $ch - $rad], [$cw - $rad, $ch - $rad]] as [$ox, $oy])
+            for ($y = 0; $y < $rad; $y++) for ($x = 0; $x < $rad; $x++) {
+                $dx = ($ox === 0 ? $rad - $x : $x + 1) ; $dy = ($oy === 0 ? $rad - $y : $y + 1);
+                if ($dx * $dx + $dy * $dy > $rad * $rad) imagesetpixel($cv, $ox + $x, $oy + $y, $tr);
+            }
+        imagealphablending($im, true); imagecopy($im, $cv, $cx, $cy, 0, 0, $cw, $ch); imagedestroy($cv);
+        imagerectangle($im, $cx, $cy, $cx + $cw - 1, $cy + $ch - 1, $light ? imagecolorallocatealpha($im, 0, 0, 0, 109) : imagecolorallocatealpha($im, 255, 255, 255, 109));
+        $quoteTop = $cy + $ch + 52;
+        imagedestroy($cover);
+    }
+    $book = trim(preg_replace('/\s*[–—-]\s*' . preg_quote((string) $it['author'], '/') . '\s*$/iu', '', (string) $it['book']));
+    $attr = $it['author'] !== '' ? mb_strtoupper($it['author']) : '';
+    $yBook = $H - 198; $yAuthor = $book !== '' ? $H - 244 : $H - 204;
+    $attrTop = $attr !== '' ? $yAuthor : ($book !== '' ? $yBook : $H - 190);
+    $quote = '“' . $it['quote'] . '”'; $maxW = $W - 210;
+    $maxBlockH = max(200, ($attrTop - 46) - $quoteTop);
+    $fs = $cover ? 58 : 74; $lines = [];
+    while ($fs > 28) { $lines = as_wrap($quote, $fs, $maxW); if (count($lines) * ($fs * 1.34) <= $maxBlockH) break; $fs -= 3; }
+    $lh = $fs * 1.34; $y = $quoteTop + ($maxBlockH - count($lines) * $lh) / 2 + $fs * .74;
+    $tc = as_col($im, $cText[0], $cText[1]);
+    foreach ($lines as $ln) { as_text_c($im, $ln, $fs, 500, $tc, $W / 2, $y); $y += $lh; }
+    if ($attr !== '') as_text_c($im, $attr, 32, 600, as_col($im, $cGold[0], $cGold[1]), $W / 2, $yAuthor, 4);
+    if ($book !== '') {
+        $b = $book; if (as_tw($b, 30) > $maxW) { while (as_tw($b . '…', 30) > $maxW && mb_strlen($b) > 4) $b = mb_substr($b, 0, -1); $b .= '…'; }
+        as_text_c($im, $b, 30, 500, as_col($im, $cMuted[0], $cMuted[1]), $W / 2, $yBook);
+    }
+    if ($label !== '') as_text_c($im, mb_strtoupper($label), 22, 600, as_col($im, $cGold[0], $cGold[1]), $W / 2, 98, 4);
+    $icon = @imagecreatefrompng(as_panel_dir() . '/assets/social/img-social-icon-' . ($light ? 'goldlight' : 'gold') . '.png');
+    if ($icon) { imagecopyresampled($im, $icon, (int) (($W - 50) / 2), $H - 152, 0, 0, 50, 50, imagesx($icon), imagesy($icon)); imagedestroy($icon); }
 
     $up = wp_upload_dir();
     $dir = trailingslashit($up['basedir']) . 'tls-social/' . gmdate('Y/m');
     if (!wp_mkdir_p($dir)) { imagedestroy($im); return null; }
-    $name = 'thetelos-' . $pid . '-' . ($wide ? 'wide' : 'tall') . '-' . substr(md5($title . microtime()), 0, 6) . '.png';
-    $ok = imagepng($im, "$dir/$name", 6); imagedestroy($im);
+    $name = 'thetelos-' . (int) $it['pid'] . '-' . substr(md5($quote . microtime()), 0, 6) . '.jpg';
+    $ok = imagejpeg($im, "$dir/$name", 92); imagedestroy($im);
     return $ok ? ["$dir/$name", trailingslashit($up['baseurl']) . 'tls-social/' . gmdate('Y/m') . '/' . $name] : null;
 }
 
@@ -313,7 +345,7 @@ function as_post_x($text, $img_path) {
     if ($img_path) {
         // Önce v2 medya yükleme, olmazsa eski v1.1 uç noktası
         foreach (['https://api.x.com/2/media/upload', 'https://upload.twitter.com/1.1/media/upload.json'] as $up) {
-            $f = ['media' => new CURLFile($img_path, 'image/png', 'card.png')];
+            $f = ['media' => new CURLFile($img_path, 'image/jpeg', 'card.jpg')];
             if (strpos($up, '/2/') !== false) $f['media_category'] = 'tweet_image';
             [$c, $j] = as_http($up, $f, [as_x_auth('POST', $up, $tok)], 60);
             $media = (string) ($j['data']['id'] ?? $j['media_id_string'] ?? '');
@@ -369,31 +401,43 @@ function as_run_slot($platform, $slot_key = '', $force_draft = false) {
     $live = !$force_draft && $cfg['mode'] === 'live';
     $e = ['platform' => $platform, 'slot' => $slot_key, 'pid' => 0, 'kind' => 'article', 'status' => 'error'];
     try {
-        $born = in_array($platform, ['facebook'], true) || ($platform === 'x' && substr($slot_key, -5) === AS_SLOTS['x'][1])
+        $born = ($platform === 'facebook' || ($platform === 'x' && substr($slot_key, -5) === AS_SLOTS['x'][1]))
               ? as_pick_birthday($platform) : null;
-        if ($born) {
-            $pid = $born['pid']; $e['kind'] = 'born';
-            $texts = as_texts_born($pid, $born['name'], $born['year']);
-            [$book] = as_title_parts($pid);
-            $label = 'Born on this day'; $title = $born['name']; $sub = $book;
+        $it = $born ? as_item($born['pid']) : null;
+        $label = '';
+        if ($it) {
+            $e['kind'] = 'born';
+            $y = $born['year'] !== '' ? ' (' . (strpos($born['year'], '-') === 0 ? substr($born['year'], 1) . ' BC' : $born['year']) . ')' : '';
+            $pre = 'Born on this day: ' . $born['name'] . $y . ".\n\n";
+            $it['caption'] = $pre . $it['caption'];
+            $it['tweet'] = mb_strlen($pre . $it['tweet']) <= 280 ? $pre . $it['tweet'] : $it['tweet'];
+            $label = 'Born on this day';
         } else {
-            $pid = as_pick_article($platform);
-            if (!$pid) { $e['status'] = 'skipped'; $e['error'] = 'uygun yazı yok (hepsi son 30 günde paylaşılmış)'; as_log_add($e); return $e; }
-            $err = '';
-            $texts = as_texts_article($pid, $err);
-            if (!$texts) { $e['pid'] = $pid; $e['error'] = $err; as_log_add($e); return $e; }
-            [$title, $sub] = as_title_parts($pid);
-            $label = 'Book summary';
+            for ($i = 0; $i < 6 && !$it; $i++) {          // alıntı çıkmayan yazıyı atla, sıradakini dene
+                $pid = as_pick_article($platform, $e['skip'] ?? []);
+                if (!$pid) break;
+                $it = as_item($pid);
+                if (!$it) $e['skip'][] = $pid;
+            }
+            unset($e['skip']);
+            if (!$it) { $e['status'] = 'skipped'; $e['error'] = 'uygun yazı yok (hepsi son 30 günde paylaşılmış ya da alıntı çıkmadı)'; as_log_add($e); return $e; }
         }
-        $e['pid'] = $pid; $e['url'] = get_permalink($pid); $e['text'] = $texts[$platform];
-        $card = as_card($pid, $label, $title, $sub, $platform === 'x');
+        $e['pid'] = $it['pid']; $e['url'] = $it['url'];
+        $e['text'] = $platform === 'x' ? $it['tweet'] : $it['caption'];
+        $card = as_card($it, $label);
         if (!$card) { $e['error'] = 'görsel üretilemedi'; as_log_add($e); return $e; }
         $e['img'] = $card[1];
         if (!$live) { $e['status'] = 'draft'; as_log_add($e); return $e; }
         $r = $platform === 'x' ? as_post_x($e['text'], $card[0])
            : ($platform === 'facebook' ? as_post_facebook($e['text'], $card[1]) : as_post_instagram($e['text'], $card[1]));
-        if (!empty($r['ok'])) { $e['status'] = 'posted'; $e['remote'] = $r['remote'] ?? ''; }
-        else $e['error'] = $r['error'] ?? 'bilinmeyen hata';
+        if (!empty($r['ok'])) {
+            $e['status'] = 'posted'; $e['remote'] = $r['remote'] ?? '';
+            if ($platform === 'x') {   // Sosyal sayfası da "paylaşıldı" görsün
+                $sh = get_option('tls_social_shared', []); if (!is_array($sh)) $sh = [];
+                $sh[(string) $it['pid']] = ['tweet_id' => basename((string) $e['remote']), 't' => time()];
+                update_option('tls_social_shared', $sh, false);
+            }
+        } else $e['error'] = $r['error'] ?? 'bilinmeyen hata';
     } catch (Throwable $t) {
         $e['error'] = 'istisna: ' . mb_substr($t->getMessage(), 0, 200);
     }

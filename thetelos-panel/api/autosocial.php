@@ -19,6 +19,10 @@ header('Content-Type: application/json; charset=utf-8');
 $a = $_REQUEST['action'] ?? 'status';
 $out = function ($d) { exit(json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
 
+if (!get_option('tls_autosocial_v2')) {   // eski tasarımla üretilmiş deneme taslaklarını temizle (bir kez)
+    delete_option('tls_autosocial_log'); delete_option('tls_autosocial_slots'); update_option('tls_autosocial_v2', 1, false);
+}
+
 if ($a === 'status') {
     $cfg = as_cfg();
     $x = as_x_tok() ? 'girildi' : '';

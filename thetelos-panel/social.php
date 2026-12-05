@@ -41,7 +41,9 @@ if (empty($_SESSION['tls_auth'])) { header('Location: index.php'); exit; }
       </div>
     </div>
 
-    <div class="sc-note">📌 Şu an: kart görselini üretip <b>indiriyorsun</b>, caption'ı kopyalıyorsun, elle paylaşıyorsun (müziği Instagram uygulamasında eklersin). Otomatik yayın (Instagram/X API) sonraki faz.</div>
+    <?php require __DIR__ . '/_autosocial-box.php'; ?>
+
+    <div class="sc-note">✋ Elle üretim: aşağıdan kart üretip indirebilir, caption'ı kopyalayıp kendiniz de paylaşabilirsiniz. Otomatik paylaşım yukarıdaki bölümde, aynı alıntı ve kart tasarımıyla çalışır.</div>
 
     <div class="sc-bar">
       <label>Adet

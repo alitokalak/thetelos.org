@@ -19,6 +19,7 @@ header('Content-Type: application/json');
 ob_start();
 require_once '/home/thetelos/public_html/wp-load.php';
 ob_end_clean();
+require_once __DIR__ . '/_social-lib.php';   // sg_tag / sg_hashtags / sg_pick_quote (otomatik paylaşım da kullanır)
 
 /* ── AI carousel slaytları (DeepSeek) — tutarlı, sıralı, tek-fikirli ── */
 /* Hedef slayt sayısı = özetin BÖLÜM/FİKİR sayısı (kelime sayısı DEĞİL — özetler
@@ -61,28 +62,6 @@ function sg_parse_slides($txt, $max = 5) {
     return array_slice($out, 0, max(3, min(5, (int) $max)));
 }
 
-/* Adı/konu adını hashtag'e çevir: aksan sadeleş, yalnız harf/rakam, küçük harf. */
-function sg_tag($s) {
-    $t = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string) $s); if ($t !== false && $t !== '') $s = $t;
-    $s = preg_replace('/[^a-z0-9]/', '', strtolower($s));
-    return $s !== '' ? '#' . $s : '';
-}
-/* İLGİLİ etiketler, TAM 5 adet: yazar + konu(kategori) + güçlü jenerikler + #thetelos.
-   (Platform 5'ten fazlasına izin vermiyor; alakasız sabit etiket yığını yerine
-   posta özgü, ilgili etiketler.) */
-function sg_hashtags($author, $catname) {
-    $tags = [];
-    $a = sg_tag($author);  if (strlen($a) > 3) $tags[] = $a;              // #yazaradi
-    $c = sg_tag($catname); if ($c !== '' && !in_array($c, $tags, true)) $tags[] = $c;  // #konu
-    foreach (['#books', '#booksummary', '#literature', '#reading', '#philosophy'] as $g) {
-        if (count($tags) >= 4) break;                                     // 4 + marka = 5
-        if (!in_array($g, $tags, true)) $tags[] = $g;
-    }
-    $tags = array_slice($tags, 0, 4);
-    $tags[] = '#thetelos';                                                // marka her zaman
-    return implode(' ', $tags);
-}
-
 /* Carousel için özetten kısa noktalar çıkar (kapak alıntısı hariç). */
 function sg_pick_points($html, $exclude, $n = 4) {
     $text = trim(html_entity_decode(strip_tags((string) $html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
@@ -106,34 +85,6 @@ $source   = ($_POST['source'] ?? 'popular') === 'recent' ? 'recent' : 'popular';
 $cat      = (int) ($_POST['category'] ?? 0);
 $one_pid  = (int) ($_POST['post_id'] ?? 0);
 $one_title= trim((string) ($_POST['title'] ?? ''));
-
-/* ── Yazıdan paylaşılabilir bir ALINTI çıkar ──────────────────────────────
-   Öncelik: gövdedeki <blockquote> (proto'nun eklediği GERÇEK birebir alıntı).
-   Yoksa: özetten güçlü, kendi başına duran bir cümle (40–200 karakter). */
-function sg_pick_quote($html) {
-    $html = (string) $html;
-    // 1) Gerçek pull-quote (blockquote)
-    if (preg_match('#<blockquote[^>]*>(.*?)</blockquote>#is', $html, $m)) {
-        $q = trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $q = trim($q, " \t\n\r\0\x0B\"“”‘’");
-        if (mb_strlen($q) >= 30 && mb_strlen($q) <= 240) return ['text' => $q, 'kind' => 'quote'];
-    }
-    // 2) Özetten iyi bir cümle
-    $text = trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-    $text = preg_replace('/\s+/u', ' ', $text);
-    $sentences = preg_split('/(?<=[.!?])\s+/u', $text);
-    $best = '';
-    foreach ((array) $sentences as $s) {
-        $s = trim($s);
-        $len = mb_strlen($s);
-        if ($len < 50 || $len > 200) continue;
-        if (preg_match('/^(##|the following|this summary|in this|here )/i', $s)) continue;
-        if (strpos($s, 'http') !== false) continue;
-        $best = $s; break;   // ilk uygun cümle yeterince iyi
-    }
-    if ($best === '') return ['text' => '', 'kind' => 'none'];
-    return ['text' => $best, 'kind' => 'insight'];   // özet cümlesi (yazara ATFEDİLMEZ)
-}
 
 /* ── Daha önce X'e paylaşılanlar (tekrar üretme/gösterme) ── */
 $shared = get_option('tls_social_shared', []);
