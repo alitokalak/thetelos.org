@@ -28,6 +28,11 @@ if ( ! defined( 'ABSPATH' ) ) exit;
         <a class="tls-logo" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
             <?php
             $logo_url = get_theme_mod( 'logo_sectionlogonav' );
+            // Logo dosyası temada düzgün adla durur (assets/img/thetelos_wordmark.svg). Eski medya
+            // dosyası (uploads/2026/03/Asset-50-3.svg) SİLİNMEDİ — başka yerlerdeki linkler kırılmaz.
+            if ( ! $logo_url || strpos( $logo_url, 'Asset-50-3.svg' ) !== false ) {
+                $logo_url = get_template_directory_uri() . '/assets/img/thetelos_wordmark.svg';
+            }
             if ( $logo_url ) :
             ?>
                 <img src="<?php echo esc_url( $logo_url ); ?>"
