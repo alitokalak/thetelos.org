@@ -186,7 +186,8 @@ get_header();
           <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;font-family:var(--tls-sans);font-size:14px;line-height:1.5;color:var(--tls-bg-dark)">
             <input type="checkbox" id="s-newsletter" <?php checked( $tls_digest_on ); ?> style="margin-top:3px;width:18px;height:18px;accent-color:var(--tls-gold);flex-shrink:0">
             <span><b>Personal reading recommendations</b><br>
-              <span style="color:var(--tls-muted);font-size:13px">Occasional emails with summaries picked for you, based on the books you read, save and mark on The Telos. You can turn this off at any time.</span></span>
+              <span style="color:var(--tls-muted);font-size:13px">Occasional emails with summaries picked for you, based on the books you read, save and mark on The Telos. You can turn this off at any time.</span>
+              <br><span style="color:var(--tls-muted);font-size:12px">Sent to: <b><?php echo esc_html( wp_get_current_user()->user_email ); ?></b></span></span>
           </label>
         </div>
         <div class="tls-sett-card tls-sett-card--flat">

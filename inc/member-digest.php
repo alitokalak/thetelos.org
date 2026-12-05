@@ -84,14 +84,19 @@ add_action( 'init', function () {
         wp_die( 'Invalid unsubscribe link.', 'Unsubscribe', [ 'response' => 400 ] );
     }
     $back = '<p><a href="' . esc_url( home_url( '/' ) ) . '">Back to The Telos</a></p>';
+    // Hangi adres? (link başkasına iletilebildiği için maskeli: al***@gmail.com)
+    $em = (string) get_userdata( $uid )->user_email;
+    $at = strpos( $em, '@' );
+    $masked = $at !== false ? substr( $em, 0, min( 2, $at ) ) . '***' . substr( $em, $at ) : '***';
+    $who = '<p style="color:#666;font-size:14px">Email address: <b>' . esc_html( $masked ) . '</b></p>';
     if ( ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) === 'POST' ) {
         update_user_meta( $uid, '_tls_digest_optout', current_time( 'mysql' ) );
         tls_digest_log( $uid, 'kapattı', isset( $_POST['List-Unsubscribe'] ) ? 'Gmail/Outlook tek tık' : 'maildeki çıkış linki (onaylı)' );
-        wp_die( '<h2>You have been unsubscribed.</h2><p>You will no longer receive reading recommendations from The Telos. You can turn them back on anytime in your <a href="' . esc_url( home_url( '/profile/' ) ) . '">profile settings</a>.</p>' . $back, 'Unsubscribed', [ 'response' => 200 ] );
+        wp_die( '<h2>You have been unsubscribed.</h2><p>You will no longer receive reading recommendations from The Telos. You can turn them back on anytime in your <a href="' . esc_url( home_url( '/profile/' ) ) . '">profile settings</a>.</p>' . $who . $back, 'Unsubscribed', [ 'response' => 200 ] );
     }
     $action = esc_url( tls_digest_unsub_url( $uid ) );
     wp_die( '<h2>Unsubscribe from reading recommendations?</h2>'
-        . '<p>You will stop receiving personal reading recommendation emails from The Telos.</p>'
+        . '<p>You will stop receiving personal reading recommendation emails from The Telos.</p>' . $who
         . '<form method="post" action="' . $action . '"><button type="submit" style="background:#111;color:#fff;border:0;border-radius:20px;padding:12px 24px;font-size:14px;cursor:pointer">Yes, unsubscribe me</button></form>'
         . $back, 'Unsubscribe', [ 'response' => 200 ] );
 }, 1 );
