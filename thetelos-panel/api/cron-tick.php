@@ -124,6 +124,19 @@ if (!$is_cli) {
     else { @ob_end_flush(); @flush(); }
 }
 
+/* ── OTOMATİK SOSYAL PAYLAŞIM (autosocial-tick.php) ──
+   Ayrı süreçte çalışır (WordPress'i yükler; batch kodu ile karışmasın diye include EDİLMEZ).
+   2 dakikada bir, cevabı beklemeden tetiklenir; hata olsa da batch işi etkilenmez. */
+$as_stamp = $jobs_dir . '/.autosocial-fire';
+if (time() - (int) @file_get_contents($as_stamp) >= 120) {
+    @file_put_contents($as_stamp, time());
+    $as_url = rtrim(defined('WP_URL') ? WP_URL : 'https://thetelos.org', '/') . '/thetelos-panel/api/autosocial-tick.php?key='
+            . hash('sha256', WP_APP_PASS . '|tls-autosocial');
+    $ch = curl_init($as_url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 1500, CURLOPT_NOSIGNAL => 1]);
+    @curl_exec($ch); curl_close($ch);
+}
+
 /* ── ÖNCELİK 1: yarım kalan "building" kuyruğunu ilerlet ──
    queue-create ile oluşan kuyruklar yazarların eserlerini sunucuda parça
    parça çeker (status='building'). Tarayıcı/oturum kapalı olsa da cron bunu

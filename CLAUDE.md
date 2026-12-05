@@ -74,3 +74,12 @@
 
 ## Faydalı araçlar (panel oturumu gerekir)
 - `api/seo-inventory.php` (yazı başına okunma/noindex, salt okunur), `api/seo-prune.php`, `api/fix-preamble.php`, `api/fix-claviez.php` (tek seferlik, uygulandı).
+
+## Otomatik sosyal paylaşım (5.12.2026)
+- Panel → Araçlar → **Otomatik Paylaşım** (`thetelos-panel/autosocial.php`, `api/autosocial.php`); mantık `api/_autosocial.php`; zamanlayıcı `api/autosocial-tick.php` (cron-tick her 2 dk'da bir cevabı beklemeden tetikler; ayrı süreç çünkü WordPress yükler).
+- Slotlar TR saati: X 08:45 + 21:15, Facebook 13:30, Instagram 20:00 (DeepSeek yoğun saatleri dışında). Slot 3 saat içinde işlenmezse atlanır. Bir tikte bir gönderi.
+- İçerik: son 14 gün yazıları öncelikli, sonra rastgele eski yazılar; ≥1.500 kelime, noindex/yer tutucu değil. Aynı yazı aynı platformda 30 gün tekrar yok (taslak modunda taslaklar da sayılır, canlıda yalnız paylaşılanlar). X akşam + Facebook: bugün doğan yazarın sitede özeti varsa "Born on this day" (Wikidata P569, gün hassasiyeti + açıklama/ad eşleşmesi; `tls_autosocial_births`, her tik 10 yazar öğrenir). Alıntı/kavram paylaşımı YOK (uydurma riski).
+- Metin İngilizce, DeepSeek (yalnız yazının kendi metninden, clickbait/emoji yok); doğum günü metni şablon. Kart: GD + DM Serif Display/DM Sans (`thetelos-panel/assets/fonts`, OFL) + logo; 1080×1350 (IG/FB), 1200×675 (X); `uploads/tls-social/`.
+- Mod: varsayılan **TASLAK** (paylaşmaz, panelde birikir); kullanıcı onaylayınca "Canlıya al". Kayıt: `tls_autosocial_log` (son 800), `tls_autosocial_slots`, ayar `tls_autosocial_cfg`. Hata → slot atlanır + kayıt.
+- Anahtarlar repoda değil: X → `twitter.secret.php` (Sosyal sayfası, mevcut), Meta → `meta.secret.php` (panelde token yapıştırılır; /me/accounts ile sayfa token'ı + bağlı Instagram bulunur, Graph v23.0). GitHub Actions cron seçilmedi: zamanlanmış iş yalnız ana dalda çalışır, Instagram herkese açık görsel URL'i ister.
+

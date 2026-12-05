@@ -52,6 +52,7 @@ $tls_groups = [
         ['tts.php', 'Sesli Özet', null],
         ['member-digest.php', 'Üye Mailleri', null],
         ['member-digest-stats.php', 'Mail Analitiği', null],
+        ['autosocial.php', 'Otomatik Paylaşım', null],
     ]],
 ];
 $WP = defined('WP_URL') ? rtrim(WP_URL, '/') : '';
