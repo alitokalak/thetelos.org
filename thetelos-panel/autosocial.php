@@ -82,7 +82,7 @@ async function load(){
   $('#as-mode').innerHTML=c.mode==='live'?'<span class="ok">CANLI — paylaşıyor</span>':'<span class="gold">TASLAK — paylaşmıyor</span>';
   $('#c-en').checked=!!+c.enabled; ['x','facebook','instagram'].forEach(p=>$('#c-'+p).checked=!!+(c.platforms||{})[p]);
   const sl=Object.entries(r.slots).map(([p,t])=>PF[p]+': '+t.join(', ')).join(' · ');
-  $('#as-info').innerHTML='Saatler (TR): '+esc(sl)+' · Son çalışma: '+esc(r.last_tick||'henüz yok')
+  $('#as-info').innerHTML='Saatler (TR): '+esc(sl)+' · Son çalışma: '+esc(r.last_tick||'henüz yok')+' · Cron: '+esc(r.cron_last||'yok')+' · Tetik: '+esc(r.fire_last||'yok')
     +(c.draft_since&&c.mode!=='live'?' · Taslak başlangıcı: '+esc(c.draft_since):'')
     +' · Doğum günü bilinen yazar: '+r.births_known+' / '+r.births_checked+' kontrol edildi';
   $('#s-x').innerHTML=r.x?'<span class="ok">✓ anahtarlar girili</span>':'<span class="bad">bağlı değil</span>';
