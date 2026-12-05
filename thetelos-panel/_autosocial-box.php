@@ -97,8 +97,8 @@ async function load(){
     instagram:r.meta&&r.meta.ig?'<span class="as-ok">✓ @'+esc(r.meta.ig)+'</span>':'<span class="as-bad">bağlı değil</span>'};
   ['x','facebook','instagram'].forEach(p=>{q('#as-c-'+p).checked=!!+(c.platforms||{})[p]; q('#as-s-'+p).innerHTML=conn[p];
     q('#as-t-'+p).textContent='Her gün '+(r.slots[p]||[]).join(' ve ')+' (TR)';});
-  const cronOld=!r.cron_last||(Date.now()-new Date(r.cron_last.replace(' ','T')).getTime())>3600e3;
-  q('#as-info').innerHTML='Son çalışma: '+esc(r.last_tick||'henüz yok')+(cronOld?' · <span class="as-bad">zamanlayıcı (cron) çalışmıyor — son: '+esc(r.cron_last||'hiç')+'</span>':' · cron ✓');
+  const lastRun=r.clock_last||r.last_tick, stale=!lastRun||(Date.now()-new Date(lastRun.replace(' ','T')).getTime())>3*3600e3;
+  q('#as-info').innerHTML='Zamanlayıcı son çalışma: '+esc(lastRun||'henüz yok')+(stale?' · <span class="as-bad">bekleniyor</span>':' · <span class="as-ok">✓ çalışıyor</span>');
   q('#as-count').textContent=r.log.length?r.log.length+' kayıt':'';
   q('#as-log').innerHTML=r.log.map(e=>`<div class="as-card">${e.img?`<a href="${esc(e.img)}" target="_blank"><img src="${esc(e.img)}" loading="lazy"></a>`:''}
     ${(e.imgs&&e.imgs.length>1)?`<div class="as-thumbs">${e.imgs.map(u=>`<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" loading="lazy"></a>`).join('')}</div>`:''}

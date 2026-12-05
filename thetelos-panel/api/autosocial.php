@@ -40,6 +40,7 @@ if ($a === 'status') {
           'last_tick' => ($t = (int) @file_get_contents(dirname(__DIR__) . '/jobs/.autosocial-last')) ? wp_date('Y-m-d H:i', $t, new DateTimeZone(AS_TZ)) : '',
           'cron_last' => ($t2 = (int) @file_get_contents(dirname(__DIR__) . '/jobs/.cron-last')) ? wp_date('Y-m-d H:i', $t2, new DateTimeZone(AS_TZ)) : '',
           'fire_last' => ($t3 = (int) @file_get_contents(dirname(__DIR__) . '/jobs/.autosocial-fire')) ? wp_date('Y-m-d H:i', $t3, new DateTimeZone(AS_TZ)) : '',
+          'clock_last' => ($t4 = (int) get_option('tls_autosocial_clock', 0)) ? wp_date('Y-m-d H:i', $t4, new DateTimeZone(AS_TZ)) : '',
           'births_known' => is_array($births) ? count(array_filter($births)) : 0, 'births_checked' => is_array($births) ? count($births) : 0,
           'log' => $rows]);
 }
