@@ -83,3 +83,7 @@
 - İçerik: son 14 gün yazıları öncelikli, sonra rastgele eski yazılar; ≥1.500 kelime, noindex/yer tutucu değil. Aynı yazı aynı platformda 30 gün tekrar yok (taslak modunda taslaklar da sayılır, canlıda yalnız paylaşılanlar; X'te Sosyal sayfasından elle atılanlar `tls_social_shared` da sayılır ve otomatik X paylaşımı oraya da yazılır). X akşam + Facebook: bugün doğan yazarın sitede özeti varsa caption başına "Born on this day: Ad (yıl)." + kartta etiket (Wikidata P569; `tls_autosocial_births`).
 - Mod: varsayılan **TASLAK** (paylaşmaz, panelde birikir); kullanıcı onaylayınca "Canlıya al". Kayıt: `tls_autosocial_log` (son 800), `tls_autosocial_slots`, ayar `tls_autosocial_cfg`. Hata → slot atlanır + kayıt.
 - Anahtarlar repoda değil: X → `twitter.secret.php` (Sosyal sayfası Ayarlar, mevcut), Meta → `meta.secret.php` (panelde token yapıştırılır; /me/accounts ile sayfa token'ı + bağlı Instagram bulunur, Graph v27.0). Meta uygulaması "Thetelos Social" (Business tipi, portföy bağlı değil; "Facebook Login for Business" yapılandırması `thetelos-autopost`; token Graph API Explorer → Configurations → Generate, Access Token Debugger → Extend). Bağlı: sayfa Thetelos.org + IG @thetelosorg (5.12).
+
+## Ana sayfa manşeti — sürümler (6.12.2026)
+- `functions.php` → `TLS_HERO_VERSION`: **2** = kütüphane fotoğraflı koyu manşet (`assets/img/hero-library-v2.jpg/.webp`, CSS `thetelos.css` sonundaki `.tls-hero--v2`), **1** = eski açık manşet. Kullanıcı "1. versiyona dön" derse yalnız bu sayıyı 1 yap (CSS/HTML silme).
+

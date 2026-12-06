@@ -3864,3 +3864,41 @@
 /* Gövde içi otomatik yazar linki */
 .tls-article-content a.tls-author-inline { color: inherit; border-bottom: 1px solid var(--tls-gold); text-decoration: none; }
 .tls-article-content a.tls-author-inline:hover { color: var(--tls-gold); }
+
+
+/* ────────────────────────────────
+   HERO — SÜRÜM 2 (6.12.2026): kütüphane fotoğrafı arka plan, koyu zemin, açık yazı.
+   Yalnız .tls-hero--v2 sınıfı varken geçerli; functions.php'de TLS_HERO_VERSION = 1 → eski manşet.
+──────────────────────────────── */
+.tls-hero--v2 {
+  position: relative;
+  background-color: #14110d;
+  background-image: linear-gradient(180deg, rgba(14,11,8,.55) 0%, rgba(14,11,8,.35) 45%, rgba(14,11,8,.75) 100%),
+                    url("../img/hero-library-v2.jpg");
+  background-image: linear-gradient(180deg, rgba(14,11,8,.55) 0%, rgba(14,11,8,.35) 45%, rgba(14,11,8,.75) 100%),
+                    image-set(url("../img/hero-library-v2.webp") type("image/webp"), url("../img/hero-library-v2.jpg") type("image/jpeg"));
+  background-size: cover;
+  background-position: center 40%;
+  padding: 84px 0 72px;
+  border-bottom: 1px solid rgba(184,146,42,.25);
+}
+.tls-hero--v2 .tls-hero-eyebrow { color: var(--tls-gold-light); }
+.tls-hero--v2 .tls-hero-title { color: #F3EEE3; text-shadow: 0 2px 24px rgba(0,0,0,.55); }
+.tls-hero--v2 .tls-hero-title em { color: var(--tls-gold-light); }
+.tls-hero--v2 .tls-hero-desc { color: rgba(243,238,227,.78); text-shadow: 0 1px 12px rgba(0,0,0,.6); }
+.tls-hero--v2 .tls-hero-search {
+  background: rgba(20,17,13,.62);
+  border: 1px solid rgba(212,168,64,.38);
+  box-shadow: 0 10px 40px rgba(0,0,0,.45);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.tls-hero--v2 .tls-hero-search input { color: #F3EEE3; }
+.tls-hero--v2 .tls-hero-search input::placeholder { color: rgba(243,238,227,.5); }
+.tls-hero--v2 .tls-hero-search button { background: var(--tls-gold); color: #1A1814; }
+.tls-hero--v2 .tls-hero-search button:hover { background: var(--tls-gold-light); }
+.tls-hero--v2 .tls-tag-pill { color: rgba(243,238,227,.72); border-color: rgba(243,238,227,.22); background: rgba(20,17,13,.35); }
+.tls-hero--v2 .tls-tag-pill:hover { border-color: var(--tls-gold-light); color: var(--tls-gold-light) !important; }
+@media (max-width: 768px) {
+  .tls-hero--v2 { padding: 56px 0 48px; background-position: center; }
+}

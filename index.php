@@ -25,7 +25,7 @@ function tls_push( &$seen, $id ) {
 <!-- ══════════════════════════════════
      HERO
 ══════════════════════════════════ -->
-<section class="tls-hero">
+<section class="tls-hero<?php echo ( (int) TLS_HERO_VERSION === 2 ) ? ' tls-hero--v2' : ''; ?>">
     <div class="container">
         <p class="tls-hero-eyebrow">The Digital Archive</p>
         <h1 class="tls-hero-title">

@@ -527,12 +527,16 @@ add_action( 'wp_enqueue_scripts', 'thetelos_enqueue_brand_fonts', 5 );
 // ──────────────────────────────────────────────────────────
 // TheTelos custom CSS + JS
 // ──────────────────────────────────────────────────────────
+/* ANA SAYFA MANŞET SÜRÜMÜ (6.12.2026): 1 = eski açık renkli manşet, 2 = kütüphane fotoğraflı koyu manşet.
+   Geri dönmek için yalnız bu sayıyı 1 yapın. (CSS: thetelos.css → .tls-hero--v2) */
+if ( ! defined( 'TLS_HERO_VERSION' ) ) define( 'TLS_HERO_VERSION', 2 );
+
 function thetelos_enqueue_custom_assets() {
     wp_enqueue_style(
         'thetelos-styles',
         get_template_directory_uri() . '/assets/css/thetelos.css',
         [ 'mediumish-style' ],
-        THEME_VERSION . '.m28'
+        THEME_VERSION . '.m29'
     );
 
     wp_enqueue_script(
