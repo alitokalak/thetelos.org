@@ -3900,5 +3900,8 @@
 .tls-hero--v2 .tls-tag-pill { color: rgba(243,238,227,.72); border-color: rgba(243,238,227,.22); background: rgba(20,17,13,.35); }
 .tls-hero--v2 .tls-tag-pill:hover { border-color: var(--tls-gold-light); color: var(--tls-gold-light) !important; }
 @media (max-width: 768px) {
-  .tls-hero--v2 { padding: 56px 0 48px; background-position: center; }
+  .tls-hero--v2 { padding: 56px 0 48px; background-position: 30% center; }
+  .tls-hero--v2 .tls-hero-search { max-width: 100%; }
+  .tls-hero--v2 .tls-hero-search input { min-width: 0; padding: 14px 14px; font-size: 14px; }
+  .tls-hero--v2 .tls-hero-search button { padding: 0 16px; }
 }
