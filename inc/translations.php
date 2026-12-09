@@ -287,9 +287,175 @@ add_action( 'wp_footer', function () { ?>
   if (!document.body.classList.contains('single-post')) { var p=getPref(); if(p&&names[p]){ var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[p]; } }
   sw.querySelectorAll('[data-tls-pick]').forEach(function(a){ a.addEventListener('click', function(ev){
     var l=a.getAttribute('data-tls-pick'); try{ localStorage.setItem('tls_lang_pref', l); }catch(e){}
-    if (a.getAttribute('href')==='#') { ev.preventDefault(); var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[l]; sw.removeAttribute('open'); }
+    if (a.getAttribute('href')==='#') { ev.preventDefault(); var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[l]; sw.removeAttribute('open'); location.reload(); }
   }); });
   document.addEventListener('click', function(e){ if(!sw.contains(e.target)) sw.removeAttribute('open'); });
 })();
 </script>
 <?php }, 60 );
+
+/* ── Arayüz / ana sayfa / kategori çevirisi (9.12.2026) ─────────────────────────
+   Okur menüden dil seçince (localStorage tls_lang_pref) yazı DIŞINDAKİ her sayfada görünen metinler
+   (menü, başlıklar, özet cümleleri, düğmeler) tarayıcıda toplanır → admin-ajax tls_ui_tr → önce
+   veritabanındaki kayıtlı çeviri, eksikler DeepSeek ile çevrilip kaydedilir (bir kez). Okurun
+   tarayıcısı da saklar (anında). Yazı içeriği (.tls-article-content) burada çevrilmez (kendi sistemi var).
+   Korumalar: bot yalnız kayıtlıyı alır, günde en çok 4000 yeni metin, dil başına kilit, toplam en çok
+   2 eşzamanlı çeviri (tls_tr_active ortak), PHP'de bekleme yok (meşgulse istemci 15 sn sonra sorar). */
+define( 'TLS_UI_DAILY_CAP', 4000 );
+function tls_ui_table() {
+    global $wpdb; $t = $wpdb->prefix . 'tls_ui_tr';
+    if ( get_option( 'tls_ui_tr_db' ) !== '1' ) {
+        $wpdb->query( "CREATE TABLE IF NOT EXISTS $t (lang VARCHAR(8) NOT NULL, h CHAR(32) NOT NULL, txt MEDIUMTEXT NOT NULL, t INT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (lang,h)) " . $wpdb->get_charset_collate() );
+        update_option( 'tls_ui_tr_db', '1', true );
+    }
+    return $t;
+}
+function tls_ui_tr_ajax() {
+    global $wpdb;
+    $lang = (string) ( $_POST['lang'] ?? '' );
+    if ( ! isset( TLS_LANGS[ $lang ] ) ) wp_send_json_error( 'bad' );
+    $in = json_decode( wp_unslash( (string) ( $_POST['s'] ?? '' ) ), true );
+    if ( ! is_array( $in ) ) wp_send_json_error( 'bad' );
+    $in = array_slice( array_values( $in ), 0, 150 );
+    $map = []; // md5 => kaynak
+    foreach ( $in as $s ) { $s = trim( mb_substr( (string) $s, 0, 600 ) ); if ( $s !== '' ) $map[ md5( $s ) ] = $s; }
+    if ( ! $map ) wp_send_json_success( [ 't' => [], 'busy' => 0 ] );
+    $tb = tls_ui_table();
+    $hs = array_keys( $map );
+    $rows = $wpdb->get_results( $wpdb->prepare( "SELECT h, txt FROM $tb WHERE lang=%s AND h IN (" . implode( ',', array_fill( 0, count( $hs ), '%s' ) ) . ')', array_merge( [ $lang ], $hs ) ) );
+    $out = [];
+    foreach ( (array) $rows as $r ) $out[ $map[ $r->h ] ] = $r->txt;
+    $miss = array_diff_key( $map, array_flip( array_map( fn( $r ) => $r->h, (array) $rows ) ) );
+    if ( ! $miss ) wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
+
+    $ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' );
+    if ( $ua === '' || preg_match( '/bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|httpclient/i', $ua ) ) wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
+    $day = gmdate( 'Y-m-d' ); $cnt = get_option( 'tls_ui_tr_daily', [] );
+    if ( ! is_array( $cnt ) || ( $cnt['d'] ?? '' ) !== $day ) $cnt = [ 'd' => $day, 'n' => 0 ];
+    if ( $cnt['n'] >= TLS_UI_DAILY_CAP ) wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
+
+    $lock = 'tls_ui_lock_' . $lang;
+    if ( get_transient( $lock ) ) wp_send_json_success( [ 't' => $out, 'busy' => 1 ] );
+    $act = get_option( 'tls_tr_active', [] ); if ( ! is_array( $act ) ) $act = [];
+    $act = array_filter( $act, fn( $t ) => $t > time() - 300 );
+    if ( count( $act ) >= 2 ) wp_send_json_success( [ 't' => $out, 'busy' => 1 ] );
+    $key = 'ui_' . $lang; $act[ $key ] = time(); update_option( 'tls_tr_active', $act, false );
+    set_transient( $lock, 1, 3 * MINUTE_IN_SECONDS );
+    @set_time_limit( 150 ); @ignore_user_abort( true );
+
+    $new = tls_ui_translate( $miss, $lang );
+    foreach ( $new as $h => $txt ) {
+        $wpdb->replace( $tb, [ 'lang' => $lang, 'h' => $h, 'txt' => $txt, 't' => time() ], [ '%s', '%s', '%s', '%d' ] );
+        $out[ $miss[ $h ] ] = $txt;
+    }
+    delete_transient( $lock );
+    $act = get_option( 'tls_tr_active', [] ); if ( is_array( $act ) ) { unset( $act[ $key ] ); update_option( 'tls_tr_active', $act, false ); }
+    $cnt['n'] += count( $new ); update_option( 'tls_ui_tr_daily', $cnt, false );
+    wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
+}
+add_action( 'wp_ajax_tls_ui_tr', 'tls_ui_tr_ajax' );
+add_action( 'wp_ajax_nopriv_tls_ui_tr', 'tls_ui_tr_ajax' );
+
+/** md5 => kaynak metinleri DeepSeek ile çevirir; md5 => çeviri döner (gelmeyenler atlanır). */
+function tls_ui_translate( array $miss, $lang ) {
+    $panel = ABSPATH . 'thetelos-panel/';
+    if ( ! is_file( $panel . 'config.php' ) ) return [];
+    require_once $panel . 'config.php';
+    require_once $panel . 'api/_proto.php';
+    if ( ! function_exists( 'proto_deepseek_multi' ) ) return [];
+    $L = TLS_LANGS[ $lang ][1];
+    $groups = array_chunk( $miss, 40, true ); $prompts = []; $idx = [];
+    foreach ( $groups as $g => $grp ) {
+        $obj = []; $i = 0;
+        foreach ( $grp as $h => $s ) { $obj[ (string) $i ] = $s; $idx[ $g ][ $i ] = $h; $i++; }
+        $prompts[ 'g' . $g ] = "Translate the following text strings from the website of TheTelos (a book-summary site) from English into natural, fluent $L. "
+            . "They are menu items, headings, book titles with author names, short descriptions and buttons. Keep personal names; for book titles use the "
+            . "established $L title if one is widely known, otherwise keep the original; keep the brand name TheTelos, numbers and punctuation style; "
+            . "if a string is not English (or is only a name), return it unchanged. Return ONLY a JSON object with the same keys and the translated strings as values, nothing else.\n\n"
+            . wp_json_encode( $obj, JSON_UNESCAPED_UNICODE );
+    }
+    $res = proto_deepseek_multi( $prompts, 6000, null, 4 );
+    $out = [];
+    foreach ( $groups as $g => $grp ) {
+        $t = trim( (string) ( $res[ 'g' . $g ] ?? '' ) );
+        if ( preg_match( '/\{.*\}/s', $t, $m ) ) $t = $m[0];
+        $j = json_decode( $t, true );
+        if ( ! is_array( $j ) ) continue;
+        foreach ( $idx[ $g ] as $i => $h ) {
+            $v = isset( $j[ (string) $i ] ) ? trim( (string) $j[ (string) $i ] ) : '';
+            if ( $v !== '' && mb_strlen( $v ) < mb_strlen( $miss[ $h ] ) * 4 + 40 ) $out[ $h ] = $v;
+        }
+    }
+    return $out;
+}
+
+add_action( 'wp_footer', function () {
+    $cur = tls_cur_lang() ?: '';
+    $wait = [];
+    foreach ( TLS_LANGS as $c => $v ) $wait[ $c ] = $v[2];
+    ?>
+<style>.tls-ui-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1c1a17;color:#f3ead6;font-family:var(--tls-sans);font-size:13px;padding:9px 16px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:8px;align-items:center}</style>
+<script>
+(function(){
+  var single=document.body.classList.contains('single-post'), cur=<?php echo wp_json_encode( $cur ); ?>, lang=cur;
+  if(!single&&!lang){ try{ lang=localStorage.getItem('tls_lang_pref')||''; }catch(e){} }
+  if(!lang||lang==='en'||/bot|crawl|spider/i.test(navigator.userAgent)) return;
+  if(single&&!cur) return; // İngilizce yazı: dil çubuğu/yönlendirme hallediyor
+  var waitTxt=<?php echo wp_json_encode( $wait, JSON_UNESCAPED_UNICODE ); ?>[lang]||'…', ajax=<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
+  document.documentElement.lang=lang;
+  var KEY='tls_uitr_'+lang, cache={};
+  try{ cache=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ cache={}; }
+  function save(){ try{ var s=JSON.stringify(cache); if(s.length>1500000){ cache={}; s='{}'; } localStorage.setItem(KEY,s); }catch(e){} }
+  var SKIP='script,style,noscript,code,pre,textarea,svg,.tls-langsw,.tls-article-content,.tls-lang-bar,.tls-tr-wait,.tls-ui-toast,[data-notr]';
+  var LETTER=/[A-Za-zÀ-ɏ]{2}/;
+  function collect(root){
+    var items=[], w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
+      var p=n.parentElement; if(!p||p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+      var t=n.nodeValue.trim(); if(t.length<2||t.length>600||!LETTER.test(t)||/^(https?:|www\.)\S+$/.test(t)||/^\S+@\S+$/.test(t)) return NodeFilter.FILTER_REJECT;
+      if(n._tlsDone===t) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT; }});
+    var n; while((n=w.nextNode())) items.push({n:n,s:n.nodeValue.trim()});
+    (root.querySelectorAll?root:document).querySelectorAll('input[placeholder],textarea[placeholder]').forEach(function(el){
+      if(el.closest(SKIP.replace('textarea,',''))) return; var t=(el.getAttribute('placeholder')||'').trim();
+      if(t&&LETTER.test(t)&&el._tlsDone!==t) items.push({el:el,s:t}); });
+    return items;
+  }
+  function apply(items){
+    var miss=[];
+    items.forEach(function(it){
+      var tr=cache[it.s];
+      if(tr===undefined){ if(!asked[it.s]&&miss.indexOf(it.s)<0) miss.push(it.s); return; }
+      if(it.n){ var v=it.n.nodeValue, a=v.match(/^\s*/)[0], b=v.match(/\s*$/)[0]; it.n.nodeValue=a+tr+b; it.n._tlsDone=tr; }
+      else { it.el.setAttribute('placeholder',tr); it.el._tlsDone=tr; }
+    });
+    return miss;
+  }
+  var toast=null, running=false, asked={};
+  function showToast(on){
+    if(on&&!toast){ toast=document.createElement('div'); toast.className='tls-ui-toast'; toast.innerHTML='<span class="tls-tr-spin" style="display:inline-block;width:11px;height:11px;border:2px solid #b8922a;border-right-color:transparent;border-radius:50%;animation:tlsspin .8s linear infinite"></span>'; toast.appendChild(document.createTextNode(waitTxt)); document.body.appendChild(toast); }
+    if(!on&&toast){ toast.remove(); toast=null; }
+  }
+  function run(root, tries){
+    var items=collect(root), miss=apply(items);
+    if(!miss.length){ showToast(false); return; }
+    if(running) return; running=true; showToast(true);
+    var batch=miss.slice(0,150), fd=new FormData();
+    fd.append('action','tls_ui_tr'); fd.append('lang',lang); fd.append('s',JSON.stringify(batch));
+    fetch(ajax,{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
+      running=false;
+      var d=j&&j.success?j.data:null; if(!d){ showToast(false); return; }
+      var got=0; Object.keys(d.t||{}).forEach(function(k){ cache[k]=d.t[k]; got++; }); save();
+      if(!d.busy) batch.forEach(function(s){ asked[s]=1; });
+      apply(collect(document.body));
+      if(d.busy){ if((tries||0)<6) setTimeout(function(){ run(document.body,(tries||0)+1); },15000); else showToast(false); }
+      else if(got>0&&miss.length>batch.length) run(document.body,tries||0);
+      else showToast(false);
+    }).catch(function(){ running=false; showToast(false); });
+  }
+  run(document.body,0);
+  var tm=null; new MutationObserver(function(ms){
+    if(ms.some(function(m){ return m.addedNodes.length&&!(toast&&m.target===document.body&&[].indexOf.call(m.addedNodes,toast)>=0); })){ clearTimeout(tm); tm=setTimeout(function(){ run(document.body,0); },700); }
+  }).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+<?php }, 70 );
