@@ -412,7 +412,8 @@ require_once get_template_directory() . '/inc/seo-prune.php';
 require_once get_template_directory() . '/inc/audio-live.php';
 require_once get_template_directory() . '/inc/audio-player.php';
 require_once get_template_directory() . '/inc/member-digest.php';
-require_once get_template_directory() . '/inc/autosocial-clock.php';   // otomatik sosyal paylaşımın saati (cron gerekmez)
+require_once get_template_directory() . '/inc/autosocial-clock.php';
+require_once get_template_directory() . '/inc/translations.php';   // çoklu dil: /tr/ /es/ /de/ /fr/ /pt/ (talep oldukça çeviri)   // otomatik sosyal paylaşımın saati (cron gerekmez)
 
 /* Reading List CPT — fallback (dosya yüklenemezse) */
 add_action('init', function() {
