@@ -343,7 +343,8 @@ function tls_ui_tr_ajax() {
     set_transient( $lock, 1, 3 * MINUTE_IN_SECONDS );
     @set_time_limit( 150 ); @ignore_user_abort( true );
 
-    $new = tls_ui_translate( $miss, $lang );
+    $err = ''; $new = tls_ui_translate( $miss, $lang, $err );
+    if ( $err !== '' ) error_log( 'tls_ui_tr ' . $lang . ': ' . $err );
     foreach ( $new as $h => $txt ) {
         $wpdb->replace( $tb, [ 'lang' => $lang, 'h' => $h, 'txt' => $txt, 't' => time() ], [ '%s', '%s', '%s', '%d' ] );
         $out[ $miss[ $h ] ] = $txt;
@@ -351,18 +352,18 @@ function tls_ui_tr_ajax() {
     delete_transient( $lock );
     $act = get_option( 'tls_tr_active', [] ); if ( is_array( $act ) ) { unset( $act[ $key ] ); update_option( 'tls_tr_active', $act, false ); }
     $cnt['n'] += count( $new ); update_option( 'tls_ui_tr_daily', $cnt, false );
-    wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
+    wp_send_json_success( [ 't' => $out, 'busy' => 0, 'e' => $new ? '' : mb_substr( $err, 0, 200 ) ] );
 }
 add_action( 'wp_ajax_tls_ui_tr', 'tls_ui_tr_ajax' );
 add_action( 'wp_ajax_nopriv_tls_ui_tr', 'tls_ui_tr_ajax' );
 
 /** md5 => kaynak metinleri DeepSeek ile çevirir; md5 => çeviri döner (gelmeyenler atlanır). */
-function tls_ui_translate( array $miss, $lang ) {
+function tls_ui_translate( array $miss, $lang, &$err = '' ) {
     $panel = ABSPATH . 'thetelos-panel/';
-    if ( ! is_file( $panel . 'config.php' ) ) return [];
+    if ( ! is_file( $panel . 'config.php' ) ) { $err = 'nopanel'; return []; }
     require_once $panel . 'config.php';
     require_once $panel . 'api/_proto.php';
-    if ( ! function_exists( 'proto_deepseek_multi' ) ) return [];
+    if ( ! function_exists( 'proto_deepseek_multi' ) ) { $err = 'nofn'; return []; }
     $L = TLS_LANGS[ $lang ][1];
     $groups = array_chunk( $miss, 40, true ); $prompts = []; $idx = [];
     foreach ( $groups as $g => $grp ) {
@@ -380,7 +381,7 @@ function tls_ui_translate( array $miss, $lang ) {
         $t = trim( (string) ( $res[ 'g' . $g ] ?? '' ) );
         if ( preg_match( '/\{.*\}/s', $t, $m ) ) $t = $m[0];
         $j = json_decode( $t, true );
-        if ( ! is_array( $j ) ) continue;
+        if ( ! is_array( $j ) ) { $err .= 'g' . $g . ':' . mb_substr( $t, 0, 120 ) . ' '; continue; }
         foreach ( $idx[ $g ] as $i => $h ) {
             $v = isset( $j[ (string) $i ] ) ? trim( (string) $j[ (string) $i ] ) : '';
             if ( $v !== '' && mb_strlen( $v ) < mb_strlen( $miss[ $h ] ) * 4 + 40 ) $out[ $h ] = $v;
