@@ -368,7 +368,7 @@ function tls_ui_translate( array $miss, $lang, &$err = '' ) {
     $groups = array_chunk( $miss, 40, true ); $prompts = []; $idx = [];
     foreach ( $groups as $g => $grp ) {
         $obj = []; $i = 0;
-        foreach ( $grp as $h => $s ) { $obj[ (string) $i ] = $s; $idx[ $g ][ $i ] = $h; $i++; }
+        foreach ( $grp as $h => $s ) { $obj[ 's' . $i ] = $s; $idx[ $g ][ $i ] = $h; $i++; }
         $prompts[ 'g' . $g ] = "Translate the following text strings from the website of TheTelos (a book-summary site) from English into natural, fluent $L. "
             . "They are menu items, headings, book titles with author names, short descriptions and buttons. Keep personal names; for book titles use the "
             . "established $L title if one is widely known, otherwise keep the original; keep the brand name TheTelos, numbers and punctuation style; "
@@ -382,8 +382,9 @@ function tls_ui_translate( array $miss, $lang, &$err = '' ) {
         if ( preg_match( '/\{.*\}/s', $t, $m ) ) $t = $m[0];
         $j = json_decode( $t, true );
         if ( ! is_array( $j ) ) { $err .= 'g' . $g . ':' . mb_substr( $t, 0, 120 ) . ' '; continue; }
+        if ( ! $out ) $err .= 'raw:' . mb_substr( $t, 0, 120 ) . ' ';
         foreach ( $idx[ $g ] as $i => $h ) {
-            $v = isset( $j[ (string) $i ] ) ? trim( (string) $j[ (string) $i ] ) : '';
+            $v = isset( $j[ 's' . $i ] ) && is_string( $j[ 's' . $i ] ) ? trim( $j[ 's' . $i ] ) : '';
             if ( $v !== '' && mb_strlen( $v ) < mb_strlen( $miss[ $h ] ) * 4 + 40 ) $out[ $h ] = $v;
         }
     }
