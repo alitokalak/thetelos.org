@@ -24,7 +24,7 @@ const TLS_LANGS = [
     'ja' => [ '日本語',    'Japanese',   'この記事を翻訳しています…',          '日本語で読む' ],
     'ar' => [ 'العربية',   'Arabic',     'جارٍ ترجمة هذه المقالة…',          'اقرأ بالعربية' ],
 ];
-const TLS_TR_DAILY_CAP = 300;   // günde en fazla yeni çeviri (maliyet emniyeti)
+const TLS_TR_DAILY_CAP = 120;   // günde en fazla yeni çeviri (maliyet emniyeti)
 
 /* ── Adresler: /tr/yazi-adi/ ── */
 add_action( 'init', function () {
@@ -121,19 +121,23 @@ add_action( 'wp_footer', function () {
   document.querySelectorAll('[data-tls-lang]').forEach(function(a){ a.addEventListener('click', function(){ setPref(a.getAttribute('data-tls-lang')); }); });
   if (cur !== 'en') setPref(cur);
   // Tarayıcı dili: okur seçim yapmadıysa ve tarayıcısı listedeki bir dildeyse o dile geç
+  // 10.12.2026: tarayıcı diline göre OTOMATİK yönlendirme kapatıldı (her yabancı okur çeviri başlatıyor,
+  // sunucu doldu, site durdu). Yalnız okur menüden bir dil SEÇMİŞSE o dile gider.
   if (cur === 'en') {
     var pref = getPref();
-    if (!pref) { var nl = ((navigator.languages && navigator.languages[0]) || navigator.language || 'en').slice(0,2).toLowerCase(); if (urls[nl] && nl !== 'en') pref = nl; }
     if (pref && pref !== 'en' && urls[pref] && !/bot|crawl|spider/i.test(navigator.userAgent)) { location.replace(urls[pref]); return; }
   }
   // Çeviri bekleniyor → başlat, bitince sayfayı yenile
   var w = document.querySelector('.tls-tr-wait');
   if (w) {
     var fd = new FormData(); fd.append('action','tls_translate'); fd.append('pid', w.dataset.pid); fd.append('lang', w.dataset.lang); fd.append('_n', w.dataset.nonce);
-    fetch(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {method:'POST', body:fd, credentials:'same-origin'})
-      .then(function(r){ return r.json(); })
-      .then(function(j){ if (j && j.success) { location.reload(); } else { w.innerHTML = 'Translation is not available right now. <a href="'+urls.en+'">Read in English</a>'; } })
-      .catch(function(){ w.innerHTML = 'Translation is not available right now. <a href="'+urls.en+'">Read in English</a>'; });
+    var tries = 0, fail = function(){ w.innerHTML = 'Translation is not available right now. <a href="'+urls.en+'">Read in English</a>'; };
+    (function go(){
+      fetch(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {method:'POST', body:fd, credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(j){ if (j && j.success) { location.reload(); } else if (j && j.data === 'busy' && ++tries < 8) { setTimeout(go, 20000); } else { fail(); } })
+        .catch(fail);
+    })();
   }
 })();
 </script>
@@ -155,15 +159,19 @@ function tls_translate_ajax() {
     if ( $cnt['n'] >= TLS_TR_DAILY_CAP ) wp_send_json_error( 'cap' );
 
     $lock = 'tls_tr_lock_' . $pid . '_' . $lang;
-    if ( get_transient( $lock ) ) {   // başka bir okur çeviriyi başlattı → bitmesini bekle (en çok ~2 dk)
-        for ( $i = 0; $i < 40; $i++ ) { sleep( 3 ); wp_cache_delete( $pid, 'post_meta' ); if ( tls_tr_get( $pid, $lang ) ) wp_send_json_success( [ 'waited' => 1 ] ); }
-        wp_send_json_error( 'busy' );
-    }
+    // Sunucuyu kilitlememek için: bu yazı-dil zaten çevriliyorsa ya da aynı anda 2 çeviri sürüyorsa BEKLEMEDEN
+    // "meşgul" dön (okurun tarayıcısı 20 sn sonra yeniden sorar). PHP işçisi uykuda tutulmaz.
+    if ( get_transient( $lock ) ) wp_send_json_error( 'busy' );
+    $act = get_option( 'tls_tr_active', [] ); if ( ! is_array( $act ) ) $act = [];
+    $act = array_filter( $act, fn( $t ) => $t > time() - 300 );
+    if ( count( $act ) >= 2 ) wp_send_json_error( 'busy' );
+    $act[ $pid . '_' . $lang ] = time(); update_option( 'tls_tr_active', $act, false );
     set_transient( $lock, 1, 10 * MINUTE_IN_SECONDS );
     @set_time_limit( 300 ); @ignore_user_abort( true );
 
     $ok = tls_translate_post( $pid, $lang, $err );
     delete_transient( $lock );
+    $act = get_option( 'tls_tr_active', [] ); if ( is_array( $act ) ) { unset( $act[ $pid . '_' . $lang ] ); update_option( 'tls_tr_active', $act, false ); }
     if ( ! $ok ) { error_log( "tls_translate $pid/$lang: $err" ); wp_send_json_error( 'fail' ); }
     $cnt['n']++; update_option( 'tls_tr_daily', $cnt, false );
     do_action( 'litespeed_purge_url', tls_lang_url( $pid, $lang ) );
