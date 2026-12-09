@@ -91,5 +91,5 @@
 - `inc/translations.php`. Adres `/{tr|es|de|fr|pt}/{slug}/` (rewrite + `tls_lang` query var; redirect_canonical kapalı). İngilizce asıl adres aynı.
 - TALEP OLDUKÇA ÇEVİRİ (kullanıcı kararı; toplu kopya YOK — Google ölçekli içerik cezası + maliyet): çeviri yoksa sayfa İngilizce + "çevriliyor" notu (nocache), betik `admin-ajax` `tls_translate` → DeepSeek (`proto_deepseek_multi`, h2 bölümleri paralel, HTML korunur) → meta `_tls_tr_{dil}` (title/content/excerpt/src md5) → sayfa yenilenir; sonra anında. İçerik değişince (src) yeniden çevrilir.
 - Korumalar: bot UA çeviri başlatamaz, nonce, günde en çok 300 yeni çeviri (`tls_tr_daily`), yazı-dil kilidi (transient). Çeviri sayfaları **noindex** (Google toparlanınca konuşulacak).
-- Yazı başında dil çubuğu; İngilizce yazıda tarayıcı dili listedeyse ve okur İngilizce seçmediyse (localStorage `tls_lang_pref`) o dile yönlendirilir. Arayüz yazıları (butonlar vb.) şimdilik İngilizce.
+- Sağ üstte dil menüsü (🌐 + bayraklar, `tls_lang_switcher` header.php): yazıda o dilin adresine gider, diğer sayfalarda tercihi kaydeder (yazılar o dilde açılır). Yazı başında dil çubuğu; İngilizce yazıda tarayıcı dili listedeyse ve okur İngilizce seçmediyse (localStorage `tls_lang_pref`) o dile yönlendirilir. Arayüz yazıları (butonlar vb.) şimdilik İngilizce.
 

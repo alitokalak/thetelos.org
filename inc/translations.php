@@ -217,3 +217,62 @@ function tls_translate_post( $pid, $lang, &$err = '' ) {
     ] );
     return true;
 }
+
+/* ── Sağ üstte dil menüsü (🌐 English ⌄) ─────────────────────────────────
+   Yazı sayfasında: seçilen dilin adresine gider (/tr/yazi/). Diğer sayfalarda (ana sayfa, kategori…):
+   tercihi kaydeder; okur bir yazıya tıkladığında yazı o dilde açılır. (Ana sayfa/kategori arayüz
+   metinlerinin çevirisi sonraki adım.) */
+function tls_lang_flag( $c ) {
+    $s = [
+        'en' => '<rect width="20" height="20" fill="#012169"/><path d="M0 0L20 20M20 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L20 20M20 0L0 20" stroke="#C8102E" stroke-width="1.5"/><path d="M10 0V20M0 10H20" stroke="#fff" stroke-width="6"/><path d="M10 0V20M0 10H20" stroke="#C8102E" stroke-width="3.5"/>',
+        'tr' => '<rect width="20" height="20" fill="#E30A17"/><circle cx="8.5" cy="10" r="4.6" fill="#fff"/><circle cx="9.7" cy="10" r="3.7" fill="#E30A17"/><path d="M13.2 10l2.6-.85-1.6 2.2V8.65l1.6 2.2z" fill="#fff"/>',
+        'es' => '<rect width="20" height="20" fill="#AA151B"/><rect y="5" width="20" height="10" fill="#F1BF00"/>',
+        'de' => '<rect width="20" height="7" fill="#000"/><rect y="7" width="20" height="6" fill="#DD0000"/><rect y="13" width="20" height="7" fill="#FFCE00"/>',
+        'fr' => '<rect width="7" height="20" fill="#0055A4"/><rect x="7" width="6" height="20" fill="#fff"/><rect x="13" width="7" height="20" fill="#EF4135"/>',
+        'pt' => '<rect width="8" height="20" fill="#046A38"/><rect x="8" width="12" height="20" fill="#DA291C"/><circle cx="8" cy="10" r="3" fill="#FFE900"/>',
+    ];
+    return '<svg class="tls-flag" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><clipPath id="tlsfc' . $c . '"><circle cx="10" cy="10" r="10"/></clipPath><g clip-path="url(#tlsfc' . $c . ')">' . ( $s[ $c ] ?? '' ) . '</g></svg>';
+}
+function tls_lang_switcher() {
+    $cur = tls_cur_lang() ?: 'en';
+    $names = [ 'en' => 'English' ] + array_map( fn( $v ) => $v[0], TLS_LANGS );
+    $pid = is_singular( 'post' ) ? get_queried_object_id() : 0;
+    echo '<details class="tls-langsw"><summary aria-label="Language"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>'
+       . '<span class="tls-langsw-cur" data-tls-cur>' . esc_html( $names[ $cur ] ) . '</span><svg class="tls-langsw-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="tls-langsw-menu">';
+    foreach ( $names as $code => $name ) {
+        $href = $pid ? tls_lang_url( $pid, $code ) : '#';
+        echo '<a href="' . esc_url( $href ) . '" rel="nofollow" data-tls-pick="' . $code . '"' . ( $code === $cur ? ' class="is-cur"' : '' ) . '>' . tls_lang_flag( $code ) . '<span>' . esc_html( $name ) . '</span></a>';
+    }
+    echo '</div></details>';
+}
+add_action( 'wp_footer', function () { ?>
+<style>
+.tls-langsw{position:relative;margin-right:4px}
+.tls-langsw summary{list-style:none;display:flex;align-items:center;gap:6px;cursor:pointer;padding:7px 10px;border-radius:20px;font-family:var(--tls-sans);font-size:14px;font-weight:500;color:var(--tls-bg-dark);user-select:none}
+.tls-langsw summary::-webkit-details-marker{display:none}
+.tls-langsw summary:hover{background:rgba(0,0,0,.04)}
+.tls-langsw-chev{color:var(--tls-muted);transition:transform .2s}.tls-langsw[open] .tls-langsw-chev{transform:rotate(180deg)}
+.tls-langsw-menu{position:absolute;right:0;top:calc(100% + 10px);min-width:190px;background:#fff;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.14);padding:6px 0;z-index:1000}
+.tls-langsw-menu:before{content:'';position:absolute;top:-6px;right:28px;width:12px;height:12px;background:#fff;transform:rotate(45deg);box-shadow:-2px -2px 4px rgba(0,0,0,.04)}
+.tls-langsw-menu a{display:flex;align-items:center;gap:12px;padding:11px 18px;font-family:var(--tls-sans);font-size:14px;font-weight:500;color:#555;text-decoration:none;border-bottom:1px solid #eee}
+.tls-langsw-menu a:last-child{border-bottom:0}
+.tls-langsw-menu a:hover{background:#faf8f3;color:var(--tls-bg-dark)}
+.tls-langsw-menu a.is-cur{color:var(--tls-gold);font-weight:600}
+.tls-flag{border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+@media(max-width:768px){.tls-langsw-cur{display:none}.tls-langsw summary{padding:7px 6px}}
+</style>
+<script>
+(function(){
+  var names={en:'English',tr:'Türkçe',es:'Español',de:'Deutsch',fr:'Français',pt:'Português'};
+  var sw=document.querySelector('.tls-langsw'); if(!sw) return;
+  function getPref(){ try{ return localStorage.getItem('tls_lang_pref'); }catch(e){ return null; } }
+  // Yazı dışı sayfalarda menü okurun seçtiği dili göstersin
+  if (!document.body.classList.contains('single-post')) { var p=getPref(); if(p&&names[p]){ var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[p]; } }
+  sw.querySelectorAll('[data-tls-pick]').forEach(function(a){ a.addEventListener('click', function(ev){
+    var l=a.getAttribute('data-tls-pick'); try{ localStorage.setItem('tls_lang_pref', l); }catch(e){}
+    if (a.getAttribute('href')==='#') { ev.preventDefault(); var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[l]; sw.removeAttribute('open'); }
+  }); });
+  document.addEventListener('click', function(e){ if(!sw.contains(e.target)) sw.removeAttribute('open'); });
+})();
+</script>
+<?php }, 60 );

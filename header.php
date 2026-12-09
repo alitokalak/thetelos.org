@@ -71,6 +71,9 @@ if ( ! defined( 'ABSPATH' ) ) exit;
         <!-- Actions: search + donate + user -->
         <div class="tls-nav-actions">
 
+            <!-- Dil menüsü (inc/translations.php) -->
+            <?php if ( function_exists( 'tls_lang_switcher' ) ) tls_lang_switcher(); ?>
+
             <!-- Search toggle -->
             <button class="tls-icon-btn tls-search-btn" data-tls-search aria-label="Search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
