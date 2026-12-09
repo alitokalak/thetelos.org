@@ -19,13 +19,17 @@ const TLS_LANGS = [
     'de' => [ 'Deutsch',   'German',     'Dieser Artikel wird übersetzt…',  'Auf Deutsch lesen' ],
     'fr' => [ 'Français',  'French',     'Traduction de cet article…',      'Lire en français' ],
     'pt' => [ 'Português', 'Portuguese', 'Traduzindo este artigo…',         'Ler em português' ],
+    'zh' => [ '中文',      'Simplified Chinese', '正在翻译本文…',            '阅读中文版' ],
+    'ru' => [ 'Русский',   'Russian',    'Статья переводится…',             'Читать на русском' ],
+    'ja' => [ '日本語',    'Japanese',   'この記事を翻訳しています…',          '日本語で読む' ],
+    'ar' => [ 'العربية',   'Arabic',     'جارٍ ترجمة هذه المقالة…',          'اقرأ بالعربية' ],
 ];
 const TLS_TR_DAILY_CAP = 300;   // günde en fazla yeni çeviri (maliyet emniyeti)
 
 /* ── Adresler: /tr/yazi-adi/ ── */
 add_action( 'init', function () {
     add_rewrite_rule( '^(' . implode( '|', array_keys( TLS_LANGS ) ) . ')/([^/]+)/?$', 'index.php?name=$matches[2]&tls_lang=$matches[1]', 'top' );
-    if ( get_option( 'tls_lang_rw' ) !== 'v1' ) { flush_rewrite_rules( false ); update_option( 'tls_lang_rw', 'v1' ); }
+    if ( get_option( 'tls_lang_rw' ) !== 'v2' ) { flush_rewrite_rules( false ); update_option( 'tls_lang_rw', 'v2' ); }
 } );
 add_filter( 'query_vars', function ( $v ) { $v[] = 'tls_lang'; return $v; } );
 add_filter( 'redirect_canonical', function ( $r ) { return get_query_var( 'tls_lang' ) ? false : $r; } );
@@ -61,7 +65,7 @@ add_filter( 'the_content', function ( $c ) {
     $l = tls_cur_lang();
     if ( ! $l || ! in_the_loop() || get_the_ID() !== get_queried_object_id() ) return $c;
     $t = tls_tr_get( get_the_ID(), $l );
-    if ( $t ) return $t['content'];
+    if ( $t ) return $l === 'ar' ? '<div dir="rtl" lang="ar" style="text-align:right">' . $t['content'] . '</div>' : $t['content'];
     // Henüz çeviri yok → İngilizce metin + "çevriliyor" notu (betik çeviriyi başlatır). Bu durum önbelleğe alınmaz.
     do_action( 'litespeed_control_set_nocache', 'tls translation pending' );
     if ( ! headers_sent() ) header( 'Cache-Control: no-store' );
@@ -205,7 +209,8 @@ function tls_translate_post( $pid, $lang, &$err = '' ) {
         $t = trim( (string) ( $res[ 'c' . $i ] ?? '' ) );
         $t = preg_replace( '/^```(?:html)?\s*|\s*```$/i', '', $t );
         $src_len = mb_strlen( wp_strip_all_tags( $c ) );
-        if ( $t === '' || mb_strlen( wp_strip_all_tags( $t ) ) < $src_len * 0.5 ) { $err = "parça $i eksik"; return false; }
+        $min = in_array( $lang, [ 'zh', 'ja' ], true ) ? 0.15 : 0.5;   // Çince/Japonca karakter sayısı çok daha az
+        if ( $t === '' || mb_strlen( wp_strip_all_tags( $t ) ) < $src_len * $min ) { $err = "parça $i eksik"; return false; }
         $out .= $t . "\n";
     }
     $m = array_map( 'trim', explode( "\n", trim( (string) ( $res['meta'] ?? '' ) ) ) );
@@ -230,6 +235,10 @@ function tls_lang_flag( $c ) {
         'de' => '<rect width="20" height="7" fill="#000"/><rect y="7" width="20" height="6" fill="#DD0000"/><rect y="13" width="20" height="7" fill="#FFCE00"/>',
         'fr' => '<rect width="7" height="20" fill="#0055A4"/><rect x="7" width="6" height="20" fill="#fff"/><rect x="13" width="7" height="20" fill="#EF4135"/>',
         'pt' => '<rect width="8" height="20" fill="#046A38"/><rect x="8" width="12" height="20" fill="#DA291C"/><circle cx="8" cy="10" r="3" fill="#FFE900"/>',
+        'zh' => '<rect width="20" height="20" fill="#DE2910"/><path d="M5 4.2l.9 2.7h2.8l-2.3 1.7.9 2.7L5 9.6 2.7 11.3l.9-2.7-2.3-1.7h2.8z" fill="#FFDE00"/>',
+        'ru' => '<rect width="20" height="7" fill="#fff"/><rect y="7" width="20" height="6" fill="#0039A6"/><rect y="13" width="20" height="7" fill="#D52B1E"/>',
+        'ja' => '<rect width="20" height="20" fill="#fff"/><circle cx="10" cy="10" r="4.6" fill="#BC002D"/>',
+        'ar' => '<rect width="20" height="20" fill="#006C35"/><rect x="4" y="11.5" width="12" height="1.2" rx=".6" fill="#fff"/><path d="M6 8.5h8" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="1.2 1.1"/>',
     ];
     return '<svg class="tls-flag" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><clipPath id="tlsfc' . $c . '"><circle cx="10" cy="10" r="10"/></clipPath><g clip-path="url(#tlsfc' . $c . ')">' . ( $s[ $c ] ?? '' ) . '</g></svg>';
 }
@@ -252,9 +261,9 @@ add_action( 'wp_footer', function () { ?>
 .tls-langsw summary::-webkit-details-marker{display:none}
 .tls-langsw summary:hover{background:rgba(0,0,0,.04)}
 .tls-langsw-chev{color:var(--tls-muted);transition:transform .2s}.tls-langsw[open] .tls-langsw-chev{transform:rotate(180deg)}
-.tls-langsw-menu{position:absolute;right:0;top:calc(100% + 10px);min-width:190px;background:#fff;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.14);padding:6px 0;z-index:1000}
+.tls-langsw-menu{position:absolute;right:0;top:calc(100% + 10px);min-width:190px;max-height:70vh;overflow:auto;background:#fff;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.14);padding:6px 0;z-index:1000}
 .tls-langsw-menu:before{content:'';position:absolute;top:-6px;right:28px;width:12px;height:12px;background:#fff;transform:rotate(45deg);box-shadow:-2px -2px 4px rgba(0,0,0,.04)}
-.tls-langsw-menu a{display:flex;align-items:center;gap:12px;padding:11px 18px;font-family:var(--tls-sans);font-size:14px;font-weight:500;color:#555;text-decoration:none;border-bottom:1px solid #eee}
+.tls-langsw-menu a{display:flex;align-items:center;gap:12px;padding:9px 18px;font-family:var(--tls-sans);font-size:14px;font-weight:500;color:#555;text-decoration:none;border-bottom:1px solid #eee}
 .tls-langsw-menu a:last-child{border-bottom:0}
 .tls-langsw-menu a:hover{background:#faf8f3;color:var(--tls-bg-dark)}
 .tls-langsw-menu a.is-cur{color:var(--tls-gold);font-weight:600}
@@ -263,7 +272,7 @@ add_action( 'wp_footer', function () { ?>
 </style>
 <script>
 (function(){
-  var names={en:'English',tr:'Türkçe',es:'Español',de:'Deutsch',fr:'Français',pt:'Português'};
+  var names={en:'English',tr:'Türkçe',es:'Español',de:'Deutsch',fr:'Français',pt:'Português',zh:'中文',ru:'Русский',ja:'日本語',ar:'العربية'};
   var sw=document.querySelector('.tls-langsw'); if(!sw) return;
   function getPref(){ try{ return localStorage.getItem('tls_lang_pref'); }catch(e){ return null; } }
   // Yazı dışı sayfalarda menü okurun seçtiği dili göstersin
