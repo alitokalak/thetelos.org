@@ -3905,3 +3905,25 @@
   .tls-hero--v2 .tls-hero-search input { min-width: 0; padding: 14px 14px; font-size: 14px; }
   .tls-hero--v2 .tls-hero-search button { padding: 0 16px; }
 }
+
+/* Mobil üst menü sıkışması + arama kutusu taşması (9.12.2026) */
+.tls-search-overlay input { min-width: 0; }
+.tls-search-overlay button { flex: 0 0 auto; }
+@media (max-width: 600px) {
+  .tls-header-inner { gap: 8px; }
+  .tls-nav-actions { gap: 6px !important; min-width: 0; }
+  .tls-langsw { margin-right: 0; }
+  .tls-langsw summary { padding: 6px 4px !important; gap: 2px; }
+  .tls-langsw-chev { display: none; }
+  .tls-nav-actions .tls-search-btn { width: 38px !important; height: 38px !important; }
+  .tls-support-cta { font-size: 13px !important; padding: 8px 12px !important; gap: 5px !important; }
+  .tls-hamburger { flex: 0 0 auto; }
+  .tls-search-overlay { padding-top: 90px; }
+  .tls-search-overlay-inner { padding: 0 20px; }
+  .tls-search-overlay input { font-size: 22px; padding: 12px 0; }
+  .tls-search-overlay button { padding: 0 0 0 12px; }
+}
+@media (max-width: 380px) {
+  .tls-logo img { height: 23px !important; }
+  .tls-support-cta { padding: 8px 10px !important; }
+}
