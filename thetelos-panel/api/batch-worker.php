@@ -1416,7 +1416,9 @@ function bw_process_book($batch_file, $idx, $batch, $auth, $wp_api) {
     // İngilizce karşılığı olmayan yabancı başlık = büyük ihtimalle bir eserin ÇEVİRİ
     // baskısı (orijinali sitede ayrıca var olabilir). Yeni sayfa açma. (Yeniden-yazımda
     // mevcut yazıya dokunulur, engellenmez.)
-    if (empty($batch['rewrite']) && tls_title_untranslated_foreign($book)) {
+    // 11.12.2026: Yalnız Claude modunda bu engel YOK — kural yabancı dilde yazılmış gerçek eserleri de
+    // (La Mettrie, Alfieri…) durduruyordu. Çeviri kopyasını kimlik satırı (WORK/TYPE + listede/sitede aynı eser) yakalar.
+    if (empty($batch['rewrite']) && empty(tv_settings()['claude_only']) && tls_title_untranslated_foreign($book)) {
         bw_update_book($batch_file, $idx, ['status'=>'error','error'=>'blocked_translation (başlık yabancı dilde ve İngilizce adı yok — muhtemelen çeviri baskısı; Liste Temizle ile İngilizce adına çözün)']);
         return;
     }
