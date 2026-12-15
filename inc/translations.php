@@ -211,7 +211,7 @@ function tls_translate_post( $pid, $lang, &$err = '' ) {
     $prompts['meta'] = "Translate into natural $L. Line 1 is a book title: use the established $L title if widely known, otherwise keep it. "
         . "Line 2 is a one-sentence description: translate it naturally. Return exactly two lines, nothing else.\n" . $book . "\n" . ( $excerpt ?: '-' );
 
-    $res = proto_deepseek_multi( $prompts, 8000, null, 6 );
+    $res = tls_tr_multi( $prompts, 8000, 6 );
     $out = '';
     foreach ( $chunks as $i => $c ) {
         $t = trim( (string) ( $res[ 'c' . $i ] ?? '' ) );
@@ -375,7 +375,7 @@ function tls_ui_translate( array $miss, $lang, &$err = '' ) {
             . "if a string is not English (or is only a name), return it unchanged. Return ONLY a JSON object with the same keys and the translated strings as values, nothing else.\n\n"
             . wp_json_encode( $obj, JSON_UNESCAPED_UNICODE );
     }
-    $res = proto_deepseek_multi( $prompts, 6000, null, 4 );
+    $res = tls_tr_multi( $prompts, 6000, 4 );
     $out = [];
     if ( ! array_filter( array_map( 'trim', array_map( 'strval', $res ) ) ) ) $err .= tls_ds_probe() . ' ';
     foreach ( $groups as $g => $grp ) {
@@ -480,4 +480,50 @@ function tls_ds_probe() {
         CURLOPT_POSTFIELDS => wp_json_encode( [ 'model' => ( defined( 'DEEPSEEK_MODEL' ) ? DEEPSEEK_MODEL : 'deepseek-chat' ), 'max_tokens' => 5, 'messages' => [ [ 'role' => 'user', 'content' => 'hi' ] ] ] ) ] );
     $b = (string) curl_exec( $ch ); $c = (int) curl_getinfo( $ch, CURLINFO_HTTP_CODE ); $e = curl_error( $ch ); curl_close( $ch );
     return 'probe:' . $or . 'http ' . $c . ' ' . $e . ' ' . mb_substr( preg_replace( '/sk-[A-Za-z0-9]+/', 'sk-***', $b ), 0, 160 );
+}
+
+/* ── Çeviri motoru (15.12.2026): Claude Haiku 5.5 (anlık, düşünme KAPALI, paralel) ──
+   Kullanıcı kararı: çeviri Haiku ile ($0.10/$0.50 /1M → yazı başına ~0,5 sent, 1.000 çeviri ≈ 5$).
+   Beklemeli Batch kullanılmaz (okur sayfada bekliyor). Claude anahtarı yoksa / cevap boşsa DeepSeek'e düşer. */
+function tls_tr_multi( array $prompts, $max_tokens, $conc = 6 ) {
+    $panel = ABSPATH . 'thetelos-panel/';
+    @require_once $panel . 'api/_anthropic.php';
+    $out = function_exists( 'tls_anthropic_key' ) && tls_anthropic_key() !== '' ? tls_claude_multi( $prompts, $max_tokens, $conc ) : [];
+    $miss = array_filter( $prompts, fn( $k ) => trim( (string) ( $out[ $k ] ?? '' ) ) === '', ARRAY_FILTER_USE_KEY );
+    if ( $miss && function_exists( 'proto_deepseek_multi' ) ) $out = proto_deepseek_multi( $miss, $max_tokens, null, $conc ) + $out;
+    return $out;
+}
+function tls_claude_multi( array $prompts, $max_tokens, $conc = 6 ) {
+    $key = tls_anthropic_key(); $out = [];
+    $model = 'claude-haiku-5-5';
+    $mk = function ( $prompt ) use ( $model, $max_tokens ) {
+        return wp_json_encode( [ 'model' => $model, 'max_tokens' => (int) $max_tokens, 'thinking' => [ 'type' => 'disabled' ],
+            'messages' => [ [ 'role' => 'user', 'content' => (string) $prompt ] ] ] );
+    };
+    $mh = curl_multi_init(); $map = []; $keys = array_keys( $prompts ); $pos = 0; $n = count( $keys );
+    $add = function ( $k ) use ( $mh, &$map, $mk, $prompts, $key ) {
+        $ch = curl_init( 'https://api.anthropic.com/v1/messages' );
+        curl_setopt_array( $ch, [ CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_TIMEOUT => 180,
+            CURLOPT_HTTPHEADER => [ 'content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2023-06-01' ],
+            CURLOPT_POSTFIELDS => $mk( $prompts[ $k ] ) ] );
+        curl_multi_add_handle( $mh, $ch ); $map[ spl_object_id( $ch ) ] = [ $k, $ch ];
+    };
+    while ( $pos < $n && count( $map ) < $conc ) $add( $keys[ $pos++ ] );
+    $deadline = time() + 200;
+    do {
+        if ( time() > $deadline ) break;
+        curl_multi_exec( $mh, $running );
+        while ( $info = curl_multi_info_read( $mh ) ) {
+            $ch = $info['handle']; [ $k ] = $map[ spl_object_id( $ch ) ];
+            $j = json_decode( (string) curl_multi_getcontent( $ch ), true ); $txt = '';
+            foreach ( (array) ( $j['content'] ?? [] ) as $b ) if ( ( $b['type'] ?? '' ) === 'text' ) $txt .= $b['text'];
+            if ( $txt === '' && isset( $j['error'] ) ) error_log( 'tls_claude_multi: ' . mb_substr( (string) ( $j['error']['message'] ?? '' ), 0, 200 ) );
+            $out[ $k ] = trim( $txt );
+            curl_multi_remove_handle( $mh, $ch ); curl_close( $ch ); unset( $map[ spl_object_id( $ch ) ] );
+            if ( $pos < $n ) $add( $keys[ $pos++ ] );
+        }
+        if ( $running && curl_multi_select( $mh, 1.0 ) === -1 ) usleep( 100000 );
+    } while ( $running || $map || $pos < $n );
+    curl_multi_close( $mh );
+    return $out;
 }
