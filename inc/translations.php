@@ -377,6 +377,7 @@ function tls_ui_translate( array $miss, $lang, &$err = '' ) {
     }
     $res = proto_deepseek_multi( $prompts, 6000, null, 4 );
     $out = [];
+    if ( ! array_filter( array_map( 'trim', array_map( 'strval', $res ) ) ) ) $err .= tls_ds_probe() . ' ';
     foreach ( $groups as $g => $grp ) {
         $t = trim( (string) ( $res[ 'g' . $g ] ?? '' ) );
         if ( preg_match( '/\{.*\}/s', $t, $m ) ) $t = $m[0];
@@ -468,3 +469,15 @@ add_action( 'init', function () {
     update_option( 'tls_ui_purged', 'v2', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
+
+/** Teşhis: DeepSeek'e küçük bir istek atıp HTTP kodu + hata metnini döner (anahtar gösterilmez). */
+function tls_ds_probe() {
+    if ( ! defined( 'DEEPSEEK_KEY' ) || ! DEEPSEEK_KEY ) return 'probe:anahtar yok';
+    $or = function_exists( 'tls_or_active' ) && tls_or_active() ? 'OR açık; ' : '';
+    $ch = curl_init( defined( 'DEEPSEEK_API_URL' ) ? DEEPSEEK_API_URL : 'https://api.deepseek.com/chat/completions' );
+    curl_setopt_array( $ch, [ CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+        CURLOPT_HTTPHEADER => [ 'Content-Type: application/json', 'Authorization: Bearer ' . DEEPSEEK_KEY ],
+        CURLOPT_POSTFIELDS => wp_json_encode( [ 'model' => ( defined( 'DEEPSEEK_MODEL' ) ? DEEPSEEK_MODEL : 'deepseek-chat' ), 'max_tokens' => 5, 'messages' => [ [ 'role' => 'user', 'content' => 'hi' ] ] ] ) ] );
+    $b = (string) curl_exec( $ch ); $c = (int) curl_getinfo( $ch, CURLINFO_HTTP_CODE ); $e = curl_error( $ch ); curl_close( $ch );
+    return 'probe:' . $or . 'http ' . $c . ' ' . $e . ' ' . mb_substr( preg_replace( '/sk-[A-Za-z0-9]+/', 'sk-***', $b ), 0, 160 );
+}
