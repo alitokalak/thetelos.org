@@ -132,12 +132,19 @@ add_action( 'wp_footer', function () {
   if (w) {
     var fd = new FormData(); fd.append('action','tls_translate'); fd.append('pid', w.dataset.pid); fd.append('lang', w.dataset.lang); fd.append('_n', w.dataset.nonce);
     var tries = 0, fail = function(){ w.innerHTML = 'Translation is not available right now. <a href="'+urls.en+'">Read in English</a>'; };
-    (function go(){
+    // 16.12.2026: çeviri yalnız GERÇEK okur hareketinde başlar (kaydırma/dokunma/fare/tuş). JS çalıştıran
+    // tarayıcı-kılıklı botlar sayfayı açıp günlük çeviri sınırını dolduruyordu.
+    var go = function(){
       fetch(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {method:'POST', body:fd, credentials:'same-origin'})
         .then(function(r){ return r.json(); })
         .then(function(j){ if (j && j.success) { location.reload(); } else if (j && j.data === 'busy' && ++tries < 8) { setTimeout(go, 20000); } else { fail(); } })
         .catch(fail);
-    })();
+    };
+    if (navigator.webdriver) { fail(); } else {
+      var started = false, evs = ['scroll','touchstart','mousemove','keydown','click'];
+      var kick = function(){ if (started) return; started = true; evs.forEach(function(e){ window.removeEventListener(e, kick, true); }); go(); };
+      evs.forEach(function(e){ window.addEventListener(e, kick, {capture:true, passive:true}); });
+    }
   }
 })();
 </script>
@@ -174,6 +181,9 @@ function tls_translate_ajax() {
     $act = get_option( 'tls_tr_active', [] ); if ( is_array( $act ) ) { unset( $act[ $pid . '_' . $lang ] ); update_option( 'tls_tr_active', $act, false ); }
     if ( ! $ok ) { error_log( "tls_translate $pid/$lang: $err" ); wp_send_json_error( 'fail' ); }
     $cnt['n']++; update_option( 'tls_tr_daily', $cnt, false );
+    $lg = get_option( 'tls_tr_log', [] ); if ( ! is_array( $lg ) ) $lg = [];
+    $lg[] = [ 't' => time(), 'p' => $pid, 'l' => $lang, 'ua' => mb_substr( $ua, 0, 160 ), 'ip' => substr( md5( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ), 0, 8 ), 'ref' => mb_substr( (string) ( $_SERVER['HTTP_REFERER'] ?? '' ), 0, 160 ) ];
+    update_option( 'tls_tr_log', array_slice( $lg, -500 ), false );
     do_action( 'litespeed_purge_url', tls_lang_url( $pid, $lang ) );
     wp_send_json_success( [ 'new' => 1 ] );
 }
@@ -527,3 +537,15 @@ function tls_claude_multi( array $prompts, $max_tokens, $conc = 6 ) {
     curl_multi_close( $mh );
     return $out;
 }
+
+/* Çeviri kaydı (yalnız yönetici): /wp-admin/admin-ajax.php?action=tls_tr_log */
+add_action( 'wp_ajax_tls_tr_log', function () {
+    if ( ! current_user_can( 'manage_options' ) ) wp_die( 'yetki yok' );
+    header( 'Content-Type: text/plain; charset=utf-8' );
+    $c = get_option( 'tls_tr_daily', [] );
+    echo 'Bugün (UTC ' . ( $c['d'] ?? '-' ) . '): ' . (int) ( $c['n'] ?? 0 ) . ' / ' . TLS_TR_DAILY_CAP . " çeviri\n\n";
+    foreach ( array_reverse( (array) get_option( 'tls_tr_log', [] ) ) as $r ) {
+        echo wp_date( 'd.m H:i', $r['t'] ) . "  {$r['l']}  #{$r['p']}  ip:{$r['ip']}  " . get_the_title( $r['p'] ) . "\n    UA: {$r['ua']}\n    ref: {$r['ref']}\n";
+    }
+    exit;
+} );
