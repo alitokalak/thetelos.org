@@ -29,7 +29,9 @@ const TLS_TR_DAILY_CAP = 120;   // günde en fazla yeni çeviri (maliyet emniyet
 /* ── Adresler: /tr/yazi-adi/ ── */
 add_action( 'init', function () {
     add_rewrite_rule( '^(' . implode( '|', array_keys( TLS_LANGS ) ) . ')/([^/]+)/?$', 'index.php?name=$matches[2]&tls_lang=$matches[1]', 'top' );
-    if ( get_option( 'tls_lang_rw' ) !== 'v2' ) { flush_rewrite_rules( false ); update_option( 'tls_lang_rw', 'v2' ); }
+    // 17.12.2026: /es/ tek başına → o dilde ana sayfa (önceden WordPress "es" ile başlayan bir yazıya yönlendiriyordu)
+    add_rewrite_rule( '^(' . implode( '|', array_keys( TLS_LANGS ) ) . ')/?$', 'index.php?tls_lang=$matches[1]', 'top' );
+    if ( get_option( 'tls_lang_rw' ) !== 'v3' ) { flush_rewrite_rules( false ); update_option( 'tls_lang_rw', 'v3' ); }
 } );
 add_filter( 'query_vars', function ( $v ) { $v[] = 'tls_lang'; return $v; } );
 add_filter( 'redirect_canonical', function ( $r ) { return get_query_var( 'tls_lang' ) ? false : $r; } );
@@ -37,6 +39,11 @@ add_filter( 'redirect_canonical', function ( $r ) { return get_query_var( 'tls_l
 function tls_cur_lang() {
     $l = (string) get_query_var( 'tls_lang' );
     return ( isset( TLS_LANGS[ $l ] ) && is_singular( 'post' ) ) ? $l : '';
+}
+/** /es/ gibi dil ana sayfası mı? (dil kodu ya da '') */
+function tls_home_lang() {
+    $l = (string) get_query_var( 'tls_lang' );
+    return ( isset( TLS_LANGS[ $l ] ) && ! is_singular() ) ? $l : '';
 }
 function tls_lang_url( $pid, $lang ) {
     if ( $lang === '' || $lang === 'en' ) return get_permalink( $pid );
@@ -82,9 +89,9 @@ add_filter( 'language_attributes', function ( $out ) {
     $l = tls_cur_lang(); return $l ? preg_replace( '/lang="[^"]*"/', 'lang="' . $l . '"', $out ) : $out;
 } );
 add_action( 'wp_head', function () {
-    if ( tls_cur_lang() ) echo '<meta name="robots" content="noindex, follow">' . "\n";
+    if ( tls_cur_lang() || tls_home_lang() ) echo '<meta name="robots" content="noindex, follow">' . "\n";
 }, 1 );
-add_filter( 'wpseo_robots', function ( $r ) { return tls_cur_lang() ? 'noindex, follow' : $r; } );          // Yoast
+add_filter( 'wpseo_robots', function ( $r ) { return ( tls_cur_lang() || tls_home_lang() ) ? 'noindex, follow' : $r; } );          // Yoast
 add_filter( 'wpseo_canonical', function ( $c ) { return tls_cur_lang() ? false : $c; } );
 
 /* ── Dil çubuğu (yazının başında) + tarayıcı diline göre yönlendirme ── */
@@ -403,7 +410,7 @@ function tls_ui_translate( array $miss, $lang, &$err = '' ) {
 }
 
 add_action( 'wp_footer', function () {
-    $cur = tls_cur_lang() ?: '';
+    $cur = tls_cur_lang() ?: tls_home_lang();
     $wait = [];
     foreach ( TLS_LANGS as $c => $v ) $wait[ $c ] = $v[2];
     ?>
@@ -411,6 +418,7 @@ add_action( 'wp_footer', function () {
 <script>
 (function(){
   var single=document.body.classList.contains('single-post'), cur=<?php echo wp_json_encode( $cur ); ?>, lang=cur;
+  if(!single&&cur){ try{ localStorage.setItem('tls_lang_pref',cur); }catch(e){} }
   if(!single&&!lang){ try{ lang=localStorage.getItem('tls_lang_pref')||''; }catch(e){} }
   if(!lang||lang==='en'||/bot|crawl|spider/i.test(navigator.userAgent)) return;
   if(single&&!cur) return; // İngilizce yazı: dil çubuğu/yönlendirme hallediyor
