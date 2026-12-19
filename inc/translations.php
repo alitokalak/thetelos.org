@@ -126,7 +126,7 @@ add_action( 'wp_footer', function () {
 .tls-tr-spin{display:inline-block;width:12px;height:12px;border:2px solid #b8922a;border-right-color:transparent;border-radius:50%;animation:tlsspin .8s linear infinite;vertical-align:-1px}
 @keyframes tlsspin{to{transform:rotate(360deg)}}
 </style>
-<script>
+<script data-no-optimize="1" data-no-defer="1">
 (function(){
   var cur=<?php echo wp_json_encode( $cur ); ?>, urls=<?php echo wp_json_encode( $urls ); ?>;
   // 19.12.2026 (kullanıcı kuralı): içerik dili ADRESLE aynı olmalı. Okur menüden bir dil seçtiyse tercih
@@ -296,7 +296,7 @@ add_action( 'wp_footer', function () { ?>
 .tls-flag{border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
 @media(max-width:768px){.tls-langsw-cur{display:none}.tls-langsw summary{padding:7px 6px}}
 </style>
-<script>
+<script data-no-optimize="1" data-no-defer="1">
 (function(){
   var names={en:'English',tr:'Türkçe',es:'Español',de:'Deutsch',fr:'Français',pt:'Português',zh:'中文',ru:'Русский',ja:'日本語',ar:'العربية'};
   var sw=document.querySelector('.tls-langsw'); if(!sw) return;
@@ -415,7 +415,7 @@ add_action( 'wp_footer', function () {
     foreach ( TLS_LANGS as $c => $v ) $wait[ $c ] = $v[2];
     ?>
 <style>.tls-ui-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1c1a17;color:#f3ead6;font-family:var(--tls-sans);font-size:13px;padding:9px 16px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:8px;align-items:center}</style>
-<script>
+<script data-no-optimize="1" data-no-defer="1">
 (function(){
   var single=document.body.classList.contains('single-post'), cur=<?php echo wp_json_encode( $cur ); ?>, lang=cur;
   // Ana sayfa İngilizce adresle açıldı ama okur menüden dil seçmişti → o dilin ana sayfa adresine git
@@ -486,8 +486,8 @@ add_action( 'wp_footer', function () {
 
 // Yeni çeviri betiği önbellekteki eski sayfalarda yok → bir kez tüm önbelleği temizle.
 add_action( 'init', function () {
-    if ( get_option( 'tls_ui_purged' ) === 'v5' ) return;
-    update_option( 'tls_ui_purged', 'v5', true );
+    if ( get_option( 'tls_ui_purged' ) === 'v6' ) return;
+    update_option( 'tls_ui_purged', 'v6', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
 
