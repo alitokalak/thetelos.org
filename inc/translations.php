@@ -24,7 +24,7 @@ const TLS_LANGS = [
     'ja' => [ '日本語',    'Japanese',   'この記事を翻訳しています…',          '日本語で読む' ],
     'ar' => [ 'العربية',   'Arabic',     'جارٍ ترجمة هذه المقالة…',          'اقرأ بالعربية' ],
 ];
-const TLS_TR_DAILY_CAP = 120;
+const TLS_TR_DAILY_CAP = 30; // 19.12: 120→30 (kullanıcı kararı, bot maliyeti)
 
 /* 19.12.2026 YÜK KORUMASI: dil adresleri (her yazı × 9 dil) botlar için kapalı. Bot UA ile /{dil}/... gelirse
    sayfa hiç kurulmadan 403 döner (çeviri sayfaları zaten noindex; taramaları yalnız sunucuyu yoruyordu). */
