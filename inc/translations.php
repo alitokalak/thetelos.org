@@ -24,7 +24,28 @@ const TLS_LANGS = [
     'ja' => [ '日本語',    'Japanese',   'この記事を翻訳しています…',          '日本語で読む' ],
     'ar' => [ 'العربية',   'Arabic',     'جارٍ ترجمة هذه المقالة…',          'اقرأ بالعربية' ],
 ];
-const TLS_TR_DAILY_CAP = 120;   // günde en fazla yeni çeviri (maliyet emniyeti)
+const TLS_TR_DAILY_CAP = 120;
+
+/* 19.12.2026 YÜK KORUMASI: dil adresleri (her yazı × 9 dil) botlar için kapalı. Bot UA ile /{dil}/... gelirse
+   sayfa hiç kurulmadan 403 döner (çeviri sayfaları zaten noindex; taramaları yalnız sunucuyu yoruyordu). */
+if ( preg_match( '#^/(' . implode( '|', array_keys( TLS_LANGS ) ) . ')(/|$)#', (string) parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH ) )
+     && preg_match( '/bot|crawl|spider|slurp|bingpreview|facebookexternalhit|semrush|ahrefs|petal|bytespider|gptbot|claudebot|ccbot|amazonbot|applebot|yandex|baidu|dataforseo|mj12|dotbot|python|curl|wget|httpclient|headless/i', (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ) ) ) {
+    status_header( 403 ); header( 'X-Robots-Tag: noindex' ); header( 'Cache-Control: public, max-age=86400' ); exit( 'Forbidden' );
+}
+/* robots.txt (kökteki fiziksel dosya) → dil adresleri taranmasın. Bir kez eklenir. */
+add_action( 'init', function () {
+    if ( get_option( 'tls_robots_lang' ) === '1' ) return;
+    $f = ABSPATH . 'robots.txt';
+    if ( is_file( $f ) && is_writable( $f ) ) {
+        $t = (string) file_get_contents( $f );
+        if ( strpos( $t, 'Disallow: /tr/' ) === false ) {
+            $add = ''; foreach ( array_keys( TLS_LANGS ) as $l ) $add .= "Disallow: /$l/\n";
+            $t = preg_replace( '/(User-agent: \*\R)/', '$1' . $add, $t, 1 );
+            file_put_contents( $f, $t );
+        }
+    }
+    update_option( 'tls_robots_lang', '1', true );
+} );   // günde en fazla yeni çeviri (maliyet emniyeti)
 
 /* ── Adresler: /tr/yazi-adi/ ── */
 add_action( 'init', function () {
