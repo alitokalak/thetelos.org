@@ -45,8 +45,14 @@ function tls_home_lang() {
     $l = (string) get_query_var( 'tls_lang' );
     return ( isset( TLS_LANGS[ $l ] ) && ! is_singular() ) ? $l : '';
 }
+/* Dil sayfasında (/es/ veya /es/yazi/) sayfadaki yazı linkleri de aynı dilde kalır. */
+add_filter( 'post_link', function ( $url, $post ) {
+    if ( ! empty( $GLOBALS['tls_no_lang_link'] ) || is_admin() || wp_doing_ajax() || ! did_action( 'wp' ) || ( $post->post_type ?? '' ) !== 'post' ) return $url;
+    $l = tls_cur_lang() ?: tls_home_lang();
+    return $l ? home_url( '/' . $l . '/' . $post->post_name . '/' ) : $url;
+}, 20, 2 );
 function tls_lang_url( $pid, $lang ) {
-    if ( $lang === '' || $lang === 'en' ) return get_permalink( $pid );
+    if ( $lang === '' || $lang === 'en' ) { $GLOBALS['tls_no_lang_link'] = 1; $u = get_permalink( $pid ); unset( $GLOBALS['tls_no_lang_link'] ); return $u; }
     return home_url( '/' . $lang . '/' . get_post_field( 'post_name', $pid ) . '/' );
 }
 function tls_tr_src( $pid ) { return md5( (string) get_post_field( 'post_content', $pid ) . '|' . get_post_field( 'post_title', $pid ) ); }
@@ -110,7 +116,7 @@ add_filter( 'the_content', function ( $c ) {
 add_action( 'wp_footer', function () {
     if ( ! is_singular( 'post' ) ) return;
     $pid = get_queried_object_id(); $cur = tls_cur_lang() ?: 'en';
-    $urls = [ 'en' => get_permalink( $pid ) ];
+    $urls = [ 'en' => tls_lang_url( $pid, 'en' ) ];
     foreach ( TLS_LANGS as $code => $v ) $urls[ $code ] = tls_lang_url( $pid, $code );
     ?>
 <style>
@@ -123,17 +129,9 @@ add_action( 'wp_footer', function () {
 <script>
 (function(){
   var cur=<?php echo wp_json_encode( $cur ); ?>, urls=<?php echo wp_json_encode( $urls ); ?>;
-  function setPref(l){ try{ localStorage.setItem('tls_lang_pref', l); }catch(e){} }
-  function getPref(){ try{ return localStorage.getItem('tls_lang_pref'); }catch(e){ return null; } }
-  document.querySelectorAll('[data-tls-lang]').forEach(function(a){ a.addEventListener('click', function(){ setPref(a.getAttribute('data-tls-lang')); }); });
-  if (cur !== 'en') setPref(cur);
-  // Tarayıcı dili: okur seçim yapmadıysa ve tarayıcısı listedeki bir dildeyse o dile geç
-  // 10.12.2026: tarayıcı diline göre OTOMATİK yönlendirme kapatıldı (her yabancı okur çeviri başlatıyor,
-  // sunucu doldu, site durdu). Yalnız okur menüden bir dil SEÇMİŞSE o dile gider.
-  if (cur === 'en') {
-    var pref = getPref();
-    if (pref && pref !== 'en' && urls[pref] && !/bot|crawl|spider/i.test(navigator.userAgent)) { location.replace(urls[pref]); return; }
-  }
+  // 19.12.2026 (kullanıcı kuralı): DİL = ADRES. thetelos.org/... her zaman İngilizce, /es/... İspanyolca.
+  // Tarayıcıda saklanan tercihe göre yönlendirme/çeviri YOK (eski tercih silinir).
+  try{ localStorage.removeItem('tls_lang_pref'); }catch(e){}
   // Çeviri bekleniyor → başlat, bitince sayfayı yenile
   var w = document.querySelector('.tls-tr-wait');
   if (w) {
@@ -268,13 +266,13 @@ function tls_lang_flag( $c ) {
     return '<svg class="tls-flag" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><clipPath id="tlsfc' . $c . '"><circle cx="10" cy="10" r="10"/></clipPath><g clip-path="url(#tlsfc' . $c . ')">' . ( $s[ $c ] ?? '' ) . '</g></svg>';
 }
 function tls_lang_switcher() {
-    $cur = tls_cur_lang() ?: 'en';
+    $cur = tls_cur_lang() ?: ( tls_home_lang() ?: 'en' );
     $names = [ 'en' => 'English' ] + array_map( fn( $v ) => $v[0], TLS_LANGS );
     $pid = is_singular( 'post' ) ? get_queried_object_id() : 0;
     echo '<details class="tls-langsw"><summary aria-label="Language"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>'
        . '<span class="tls-langsw-cur" data-tls-cur>' . esc_html( $names[ $cur ] ) . '</span><svg class="tls-langsw-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="tls-langsw-menu">';
     foreach ( $names as $code => $name ) {
-        $href = $pid ? tls_lang_url( $pid, $code ) : '#';
+        $href = $pid ? tls_lang_url( $pid, $code ) : ( $code === 'en' ? home_url( '/' ) : home_url( '/' . $code . '/' ) );
         echo '<a href="' . esc_url( $href ) . '" rel="nofollow" data-tls-pick="' . $code . '"' . ( $code === $cur ? ' class="is-cur"' : '' ) . '>' . tls_lang_flag( $code ) . '<span>' . esc_html( $name ) . '</span></a>';
     }
     echo '</div></details>';
@@ -299,20 +297,13 @@ add_action( 'wp_footer', function () { ?>
 (function(){
   var names={en:'English',tr:'Türkçe',es:'Español',de:'Deutsch',fr:'Français',pt:'Português',zh:'中文',ru:'Русский',ja:'日本語',ar:'العربية'};
   var sw=document.querySelector('.tls-langsw'); if(!sw) return;
-  function getPref(){ try{ return localStorage.getItem('tls_lang_pref'); }catch(e){ return null; } }
-  // Yazı dışı sayfalarda menü okurun seçtiği dili göstersin
-  if (!document.body.classList.contains('single-post')) { var p=getPref(); if(p&&names[p]){ var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[p]; } }
-  sw.querySelectorAll('[data-tls-pick]').forEach(function(a){ a.addEventListener('click', function(ev){
-    var l=a.getAttribute('data-tls-pick'); try{ localStorage.setItem('tls_lang_pref', l); }catch(e){}
-    if (a.getAttribute('href')==='#') { ev.preventDefault(); var c=sw.querySelector('[data-tls-cur]'); if(c) c.textContent=names[l]; sw.removeAttribute('open'); location.reload(); }
-  }); });
   document.addEventListener('click', function(e){ if(!sw.contains(e.target)) sw.removeAttribute('open'); });
 })();
 </script>
 <?php }, 60 );
 
 /* ── Arayüz / ana sayfa / kategori çevirisi (9.12.2026) ─────────────────────────
-   Okur menüden dil seçince (localStorage tls_lang_pref) yazı DIŞINDAKİ her sayfada görünen metinler
+   Dil adresten gelir (/es/ = İspanyolca ana sayfa); yazı DIŞINDAKİ her sayfada görünen metinler
    (menü, başlıklar, özet cümleleri, düğmeler) tarayıcıda toplanır → admin-ajax tls_ui_tr → önce
    veritabanındaki kayıtlı çeviri, eksikler DeepSeek ile çevrilip kaydedilir (bir kez). Okurun
    tarayıcısı da saklar (anında). Yazı içeriği (.tls-article-content) burada çevrilmez (kendi sistemi var).
@@ -418,8 +409,7 @@ add_action( 'wp_footer', function () {
 <script>
 (function(){
   var single=document.body.classList.contains('single-post'), cur=<?php echo wp_json_encode( $cur ); ?>, lang=cur;
-  if(!single&&cur){ try{ localStorage.setItem('tls_lang_pref',cur); }catch(e){} }
-  if(!single&&!lang){ try{ lang=localStorage.getItem('tls_lang_pref')||''; }catch(e){} }
+  try{ localStorage.removeItem('tls_lang_pref'); }catch(e){}   // dil = adres (19.12)
   if(!lang||lang==='en'||/bot|crawl|spider/i.test(navigator.userAgent)) return;
   if(single&&!cur) return; // İngilizce yazı: dil çubuğu/yönlendirme hallediyor
   var waitTxt=<?php echo wp_json_encode( $wait, JSON_UNESCAPED_UNICODE ); ?>[lang]||'…', ajax=<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
