@@ -473,8 +473,8 @@ add_action( 'wp_footer', function () {
 
 // Yeni çeviri betiği önbellekteki eski sayfalarda yok → bir kez tüm önbelleği temizle.
 add_action( 'init', function () {
-    if ( get_option( 'tls_ui_purged' ) === 'v2' ) return;
-    update_option( 'tls_ui_purged', 'v2', true );
+    if ( get_option( 'tls_ui_purged' ) === 'v3' ) return;
+    update_option( 'tls_ui_purged', 'v3', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
 
