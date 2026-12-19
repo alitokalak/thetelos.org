@@ -129,9 +129,12 @@ add_action( 'wp_footer', function () {
 <script>
 (function(){
   var cur=<?php echo wp_json_encode( $cur ); ?>, urls=<?php echo wp_json_encode( $urls ); ?>;
-  // 19.12.2026 (kullanıcı kuralı): DİL = ADRES. thetelos.org/... her zaman İngilizce, /es/... İspanyolca.
-  // Tarayıcıda saklanan tercihe göre yönlendirme/çeviri YOK (eski tercih silinir).
-  try{ localStorage.removeItem('tls_lang_pref'); }catch(e){}
+  // 19.12.2026 (kullanıcı kuralı): içerik dili ADRESLE aynı olmalı. Okur menüden bir dil seçtiyse tercih
+  // saklanır; İngilizce adresle gelirse o dilin ADRESİNE yönlenir (/es/yazi/) — İngilizce adreste yabancı içerik gösterilmez.
+  if (cur === 'en') {
+    var pref = null; try{ pref = localStorage.getItem('tls_lang_pref'); }catch(e){}
+    if (pref && pref !== 'en' && urls[pref] && !/bot|crawl|spider/i.test(navigator.userAgent)) { location.replace(urls[pref]); return; }
+  }
   // Çeviri bekleniyor → başlat, bitince sayfayı yenile
   var w = document.querySelector('.tls-tr-wait');
   if (w) {
@@ -297,6 +300,12 @@ add_action( 'wp_footer', function () { ?>
 (function(){
   var names={en:'English',tr:'Türkçe',es:'Español',de:'Deutsch',fr:'Français',pt:'Português',zh:'中文',ru:'Русский',ja:'日本語',ar:'العربية'};
   var sw=document.querySelector('.tls-langsw'); if(!sw) return;
+  sw.querySelectorAll('[data-tls-pick]').forEach(function(a){ a.addEventListener('click', function(){
+    var l=a.getAttribute('data-tls-pick'); try{ if(l==='en') localStorage.removeItem('tls_lang_pref'); else localStorage.setItem('tls_lang_pref', l); }catch(e){}
+  }); });
+  document.querySelectorAll('[data-tls-lang]').forEach(function(a){ a.addEventListener('click', function(){
+    var l=a.getAttribute('data-tls-lang'); try{ if(l==='en') localStorage.removeItem('tls_lang_pref'); else localStorage.setItem('tls_lang_pref', l); }catch(e){}
+  }); });
   document.addEventListener('click', function(e){ if(!sw.contains(e.target)) sw.removeAttribute('open'); });
 })();
 </script>
@@ -409,7 +418,11 @@ add_action( 'wp_footer', function () {
 <script>
 (function(){
   var single=document.body.classList.contains('single-post'), cur=<?php echo wp_json_encode( $cur ); ?>, lang=cur;
-  try{ localStorage.removeItem('tls_lang_pref'); }catch(e){}   // dil = adres (19.12)
+  // Ana sayfa İngilizce adresle açıldı ama okur menüden dil seçmişti → o dilin ana sayfa adresine git
+  if(<?php echo ( ( is_front_page() || is_home() ) && ! tls_home_lang() && ! is_paged() ) ? 'true' : 'false'; ?>){
+    var pf=null; try{ pf=localStorage.getItem('tls_lang_pref'); }catch(e){}
+    if(pf&&pf!=='en'&&/^[a-z]{2}$/.test(pf)&&!/bot|crawl|spider/i.test(navigator.userAgent)){ location.replace(<?php echo wp_json_encode( home_url( '/' ) ); ?>+pf+'/'); return; }
+  }
   if(!lang||lang==='en'||/bot|crawl|spider/i.test(navigator.userAgent)) return;
   if(single&&!cur) return; // İngilizce yazı: dil çubuğu/yönlendirme hallediyor
   var waitTxt=<?php echo wp_json_encode( $wait, JSON_UNESCAPED_UNICODE ); ?>[lang]||'…', ajax=<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
@@ -473,8 +486,8 @@ add_action( 'wp_footer', function () {
 
 // Yeni çeviri betiği önbellekteki eski sayfalarda yok → bir kez tüm önbelleği temizle.
 add_action( 'init', function () {
-    if ( get_option( 'tls_ui_purged' ) === 'v3' ) return;
-    update_option( 'tls_ui_purged', 'v3', true );
+    if ( get_option( 'tls_ui_purged' ) === 'v4' ) return;
+    update_option( 'tls_ui_purged', 'v4', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
 
