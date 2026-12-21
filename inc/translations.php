@@ -493,7 +493,7 @@ add_action( 'wp_footer', function () {
       running=false;
       var d=j&&j.success?j.data:null; if(!d){ showToast(false); return; }
       var got=0; Object.keys(d.t||{}).forEach(function(k){ cache[k]=d.t[k]; got++; }); save();
-      if(d.c){ apply(collect(document.body)); showToast(false); return; }   // yalnız kayıtlılar geldi; okur hareket edince eksikler çevrilir
+      if(d.c){ apply(collect(document.body)); showToast(false); if(human) run(document.body,0); return; }   // yalnız kayıtlılar geldi; okur hareket edince eksikler çevrilir
       if(!d.busy) batch.forEach(function(s){ asked[s]=1; });
       apply(collect(document.body));
       if(d.busy){ if((tries||0)<6) setTimeout(function(){ run(document.body,(tries||0)+1); },15000); else showToast(false); }
@@ -511,8 +511,8 @@ add_action( 'wp_footer', function () {
 
 // Yeni çeviri betiği önbellekteki eski sayfalarda yok → bir kez tüm önbelleği temizle.
 add_action( 'init', function () {
-    if ( get_option( 'tls_ui_purged' ) === 'v7' ) return;
-    update_option( 'tls_ui_purged', 'v7', true );
+    if ( get_option( 'tls_ui_purged' ) === 'v8' ) return;
+    update_option( 'tls_ui_purged', 'v8', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
 
