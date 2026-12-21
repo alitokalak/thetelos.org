@@ -100,9 +100,10 @@ add_filter( 'the_content', function ( $c ) {
     if ( ! $l || ! in_the_loop() || get_the_ID() !== get_queried_object_id() ) return $c;
     $t = tls_tr_get( get_the_ID(), $l );
     if ( $t ) return $l === 'ar' ? '<div dir="rtl" lang="ar" style="text-align:right">' . $t['content'] . '</div>' : $t['content'];
-    // Henüz çeviri yok → İngilizce metin + "çevriliyor" notu (betik çeviriyi başlatır). Bu durum önbelleğe alınmaz.
-    do_action( 'litespeed_control_set_nocache', 'tls translation pending' );
-    if ( ! headers_sent() ) header( 'Cache-Control: no-store' );
+    // Henüz çeviri yok → İngilizce metin + "çevriliyor" notu (betik çeviriyi başlatır).
+    // 21.12.2026: ÖNBELLEĞE ALINIR (1 saat; nonce 12 sa geçerli). Önceden önbelleksizdi → tarayıcı kılıklı botlar
+    // her yazı × 9 dil sayfasını PHP'ye render ettirip CPU'yu %97'ye çıkarıyordu. Çeviri bitince adres zaten temizleniyor.
+    do_action( 'litespeed_control_set_ttl', 3600 );
     $note = '<div class="tls-tr-wait" data-pid="' . (int) get_the_ID() . '" data-lang="' . esc_attr( $l ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'tls_tr' ) ) . '">'
           . '<span class="tls-tr-spin"></span> ' . esc_html( TLS_LANGS[ $l ][2] ) . ' <small>(~1 min)</small></div>';
     return $note . $c;
