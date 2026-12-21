@@ -339,7 +339,7 @@ add_action( 'wp_footer', function () { ?>
    tarayıcısı da saklar (anında). Yazı içeriği (.tls-article-content) burada çevrilmez (kendi sistemi var).
    Korumalar: bot yalnız kayıtlıyı alır, günde en çok 4000 yeni metin, dil başına kilit, toplam en çok
    2 eşzamanlı çeviri (tls_tr_active ortak), PHP'de bekleme yok (meşgulse istemci 15 sn sonra sorar). */
-define( 'TLS_UI_DAILY_CAP', 4000 );
+define( 'TLS_UI_DAILY_CAP', 8000 );   // 21.12: 4000 doluyordu; ~8000 metin ≈ 0,15$
 function tls_ui_table() {
     global $wpdb; $t = $wpdb->prefix . 'tls_ui_tr';
     if ( get_option( 'tls_ui_tr_db' ) !== '1' ) {
@@ -365,6 +365,8 @@ function tls_ui_tr_ajax() {
     foreach ( (array) $rows as $r ) $out[ $map[ $r->h ] ] = $r->txt;
     $miss = array_diff_key( $map, array_flip( array_map( fn( $r ) => $r->h, (array) $rows ) ) );
     if ( ! $miss ) wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
+    // 21.12.2026: yeni metin çevirisi yalnız GERÇEK okur hareketinden sonra (h=1); öncesinde yalnız kayıtlı çeviriler.
+    if ( empty( $_POST['h'] ) ) wp_send_json_success( [ 't' => $out, 'busy' => 0, 'c' => 1 ] );
 
     $ua = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' );
     if ( $ua === '' || preg_match( '/bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|httpclient/i', $ua ) ) wp_send_json_success( [ 't' => $out, 'busy' => 0 ] );
@@ -475,7 +477,8 @@ add_action( 'wp_footer', function () {
     });
     return miss;
   }
-  var toast=null, running=false, asked={};
+  var toast=null, running=false, asked={}, human=false;
+  ['scroll','touchstart','mousemove','keydown','click'].forEach(function(e){ window.addEventListener(e,function h(){ if(human) return; human=true; run(document.body,0); },{capture:true,passive:true,once:true}); });
   function showToast(on){
     if(on&&!toast){ toast=document.createElement('div'); toast.className='tls-ui-toast'; toast.innerHTML='<span class="tls-tr-spin" style="display:inline-block;width:11px;height:11px;border:2px solid #b8922a;border-right-color:transparent;border-radius:50%;animation:tlsspin .8s linear infinite"></span>'; toast.appendChild(document.createTextNode(waitTxt)); document.body.appendChild(toast); }
     if(!on&&toast){ toast.remove(); toast=null; }
@@ -485,11 +488,12 @@ add_action( 'wp_footer', function () {
     if(!miss.length){ showToast(false); return; }
     if(running) return; running=true; showToast(true);
     var batch=miss.slice(0,150), fd=new FormData();
-    fd.append('action','tls_ui_tr'); fd.append('lang',lang); fd.append('s',JSON.stringify(batch));
+    fd.append('action','tls_ui_tr'); fd.append('lang',lang); fd.append('s',JSON.stringify(batch)); if(human&&!navigator.webdriver) fd.append('h','1');
     fetch(ajax,{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
       running=false;
       var d=j&&j.success?j.data:null; if(!d){ showToast(false); return; }
       var got=0; Object.keys(d.t||{}).forEach(function(k){ cache[k]=d.t[k]; got++; }); save();
+      if(d.c){ apply(collect(document.body)); showToast(false); return; }   // yalnız kayıtlılar geldi; okur hareket edince eksikler çevrilir
       if(!d.busy) batch.forEach(function(s){ asked[s]=1; });
       apply(collect(document.body));
       if(d.busy){ if((tries||0)<6) setTimeout(function(){ run(document.body,(tries||0)+1); },15000); else showToast(false); }
@@ -507,8 +511,8 @@ add_action( 'wp_footer', function () {
 
 // Yeni çeviri betiği önbellekteki eski sayfalarda yok → bir kez tüm önbelleği temizle.
 add_action( 'init', function () {
-    if ( get_option( 'tls_ui_purged' ) === 'v6' ) return;
-    update_option( 'tls_ui_purged', 'v6', true );
+    if ( get_option( 'tls_ui_purged' ) === 'v7' ) return;
+    update_option( 'tls_ui_purged', 'v7', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
 
