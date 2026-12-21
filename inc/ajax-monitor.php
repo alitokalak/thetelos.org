@@ -6,12 +6,21 @@
  */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-if ( wp_doing_ajax() ) {
+if ( true ) {   // 21.12: sayfa render'ları da kaydedilir (önbellekten gelenler PHP'ye uğramaz)
     $GLOBALS['tls_am_t0'] = microtime( true );
     $GLOBALS['tls_am_cpu'] = function () { $ru = function_exists( 'getrusage' ) ? getrusage() : []; return isset( $ru['ru_utime.tv_sec'] ) ? $ru['ru_utime.tv_sec'] + $ru['ru_utime.tv_usec'] / 1e6 + $ru['ru_stime.tv_sec'] + $ru['ru_stime.tv_usec'] / 1e6 : 0; };
     $GLOBALS['tls_am_c0'] = $GLOBALS['tls_am_cpu']();
     register_shutdown_function( function () {
-        $act = sanitize_key( (string) ( $_REQUEST['action'] ?? '-' ) );
+        if ( wp_doing_ajax() ) $act = sanitize_key( (string) ( $_REQUEST['action'] ?? '-' ) );
+        else {
+            $u = (string) parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '' ), PHP_URL_PATH );
+            if ( preg_match( '#^/(tr|es|de|fr|pt|zh|ru|ja|ar)(/|$)#', $u, $m ) ) $act = 'SAYFA dil /' . $m[1] . '/';
+            elseif ( $u === '/' || $u === '' ) $act = 'SAYFA ana sayfa';
+            elseif ( strpos( $u, '/category/' ) === 0 ) $act = 'SAYFA kategori';
+            elseif ( strpos( $u, '/wp-' ) === 0 ) $act = 'PHP ' . substr( $u, 0, 30 );
+            else $act = 'SAYFA yazı/diğer';
+            if ( ! empty( $_SERVER['QUERY_STRING'] ) ) $act .= ' ?';
+        }
         if ( $act === 'tls_ajax_stats' ) return;
         $cpu = $GLOBALS['tls_am_cpu']() - $GLOBALS['tls_am_c0'];
         $ua  = (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' );
@@ -40,7 +49,7 @@ add_action( 'wp_ajax_tls_ajax_stats', function () {
     }
     uasort( $agg, fn( $x, $y ) => $y['cpu'] <=> $x['cpu'] );
     arsort( $ips );
-    echo "SON 1 SAAT: $n admin-ajax isteği\n\nİŞ (action)                 ADET   TOPLAM CPU sn   TOPLAM SÜRE sn\n";
+    echo "SON 1 SAAT: $n PHP isteği (önbellekten gelenler sayılmaz)\n\nİŞ (action)                 ADET   TOPLAM CPU sn   TOPLAM SÜRE sn\n";
     foreach ( $agg as $a => $v ) printf( "%-26s %6d %14.1f %16.1f\n", $a, $v['n'], $v['cpu'], $v['sec'] );
     echo "\nEN ÇOK İSTEK ATANLAR (ip-kısa + tarayıcı):\n";
     foreach ( array_slice( $ips, 0, 15, true ) as $k => $c ) echo str_pad( (string) $c, 6 ) . " $k\n";
