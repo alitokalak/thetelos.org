@@ -586,3 +586,30 @@ add_action( 'wp_ajax_tls_tr_log', function () {
     }
     exit;
 } );
+
+/* ── 22.12.2026 CPU KORUMASI: dil sayfaları yalnız gerçek okura tam açılır ──────────────────────
+   Kayıt (tls_ajax_stats): saatte ~1.500 dil sayfası isteği, ~930 sn CPU — Chrome kılıklı botlar her yazı × 9 dili
+   tek tek açıyordu (her adres farklı olduğu için önbellek de kurtarmıyor). Artık: okur sitede herhangi bir
+   hareket yapınca (kaydırma/dokunma/fare/tuş) tarayıcıya `tls_h` çerezi yazılır. Bu çerez yoksa dil sayfası
+   yerine ufak bir "yükleniyor" sayfası döner (WordPress sayfayı hiç kurmaz); okur hareket edince çerez yazılır ve
+   sayfa yenilenip tam açılır. Gerçek okur farkı neredeyse hissetmez; botlar CPU harcatamaz. */
+add_action( 'wp_head', function () { ?>
+<script data-no-optimize="1" data-no-defer="1">(function(){if(/(^|; )tls_h=1/.test(document.cookie))return;var ev=['scroll','touchstart','mousemove','keydown','click'],f=function(){document.cookie='tls_h=1; path=/; max-age=31536000; SameSite=Lax';ev.forEach(function(e){window.removeEventListener(e,f,true);});};ev.forEach(function(e){window.addEventListener(e,f,{capture:true,passive:true});});})();</script>
+<?php }, 0 );
+
+add_action( 'template_redirect', function () {
+    $l = tls_cur_lang() ?: tls_home_lang();
+    if ( ! $l || ! empty( $_COOKIE['tls_h'] ) || is_user_logged_in() ) return;
+    do_action( 'litespeed_control_set_nocache', 'tls human gate' );
+    nocache_headers();
+    header( 'X-Robots-Tag: noindex, nofollow' );
+    $GLOBALS['tls_no_lang_link'] = 1; $en = is_singular() ? get_permalink( get_queried_object_id() ) : home_url( '/' ); unset( $GLOBALS['tls_no_lang_link'] );
+    $msg = TLS_LANGS[ $l ][2];
+    ?><!doctype html><html lang="<?php echo esc_attr( $l ); ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>TheTelos</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f3ec;color:#3a3326}
+.b{text-align:center;padding:24px}.s{width:22px;height:22px;border:3px solid #b8922a;border-right-color:transparent;border-radius:50%;animation:r .8s linear infinite;margin:0 auto 14px}@keyframes r{to{transform:rotate(360deg)}}a{color:#8a6a14}</style></head>
+<body><div class="b"><div class="s"></div><div><?php echo esc_html( $msg ); ?></div><p style="font-size:13px;opacity:.7"><a href="<?php echo esc_url( $en ); ?>">English</a></p></div>
+<script>(function(){var done=false,ev=['scroll','touchstart','mousemove','keydown','click','pointerdown','wheel'],go=function(){if(done)return;done=true;document.cookie='tls_h=1; path=/; max-age=31536000; SameSite=Lax';location.reload();};ev.forEach(function(e){window.addEventListener(e,go,{capture:true,passive:true});});if(window.matchMedia&&matchMedia('(hover:none)').matches){setTimeout(function(){if(!navigator.webdriver)go();},1500);}})();</script>
+</body></html><?php
+    exit;
+}, 0 );
