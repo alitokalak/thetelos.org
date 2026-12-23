@@ -104,7 +104,7 @@ add_filter( 'the_content', function ( $c ) {
     // 21.12.2026: ÖNBELLEĞE ALINIR (1 saat; nonce 12 sa geçerli). Önceden önbelleksizdi → tarayıcı kılıklı botlar
     // her yazı × 9 dil sayfasını PHP'ye render ettirip CPU'yu %97'ye çıkarıyordu. Çeviri bitince adres zaten temizleniyor.
     do_action( 'litespeed_control_set_ttl', 3600 );
-    $note = '<div class="tls-tr-wait" data-pid="' . (int) get_the_ID() . '" data-lang="' . esc_attr( $l ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'tls_tr' ) ) . '">'
+    $note = '<div class="tls-tr-wait" data-pid="' . (int) get_the_ID() . '" data-lang="' . esc_attr( $l ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'tls_tr' ) ) . '" data-btn="' . esc_attr( TLS_LANGS[ $l ][3] ) . '">'
           . '<span class="tls-tr-spin"></span> ' . esc_html( TLS_LANGS[ $l ][2] ) . ' <small>(~1 min)</small></div>';
     return $note . $c;
 }, 1 );
@@ -145,6 +145,7 @@ add_action( 'wp_footer', function () {
 .tls-lang-bar{font-family:var(--tls-sans);font-size:13px;color:var(--tls-muted);margin:0 0 22px;padding:10px 14px;border:1px solid var(--tls-border);border-radius:8px;background:#faf8f3}
 .tls-lang-bar a{color:var(--tls-muted);text-decoration:none}.tls-lang-bar a:hover{color:var(--tls-gold)}.tls-lang-bar b{color:var(--tls-bg-dark)}
 .tls-tr-wait{font-family:var(--tls-sans);font-size:14px;margin:0 0 22px;padding:12px 16px;border-radius:8px;background:rgba(184,146,42,.1);color:#7a5f16}
+.tls-tr-btn{font:inherit;font-weight:600;cursor:pointer;padding:6px 14px;border:1px solid #b8922a;border-radius:6px;background:#fff;color:#7a5f16}.tls-tr-btn:hover{background:#b8922a;color:#fff}
 .tls-tr-spin{display:inline-block;width:12px;height:12px;border:2px solid #b8922a;border-right-color:transparent;border-radius:50%;animation:tlsspin .8s linear infinite;vertical-align:-1px}
 @keyframes tlsspin{to{transform:rotate(360deg)}}
 </style>
@@ -170,7 +171,18 @@ add_action( 'wp_footer', function () {
         .then(function(j){ if (j && j.success) { location.reload(); } else if (j && j.data === 'busy' && ++tries < 8) { setTimeout(go, 20000); } else { fail(); } })
         .catch(fail);
     };
-    if (navigator.webdriver) { fail(); } else {
+    // 23.12.2026: yeni çeviri yalnız okur bu dili MENÜDEN seçmişse (tercih tarayıcıda saklı) kendiliğinden başlar.
+    // Dil adresine doğrudan gelen (kayıtta hep bot: sahte Chrome sürümü, her seferinde başka IP) düğme görür;
+    // basınca tercih saklanır ve çeviri başlar. Hazır çeviriler herkese eskisi gibi anında açılır.
+    var pref = null; try{ pref = localStorage.getItem('tls_lang_pref'); }catch(e){}
+    if (navigator.webdriver) { fail(); } else if (pref !== w.dataset.lang) {
+      var wait = w.innerHTML;
+      w.innerHTML = '<button type="button" class="tls-tr-btn">🌐 '+(w.dataset.btn||'Translate')+'</button> <small>(~1 min)</small> · <a href="'+urls.en+'">English</a>';
+      w.querySelector('button').addEventListener('click', function(){
+        try{ localStorage.setItem('tls_lang_pref', w.dataset.lang); }catch(e){}
+        w.innerHTML = wait; go();
+      });
+    } else {
       var started = false, evs = ['scroll','touchstart','mousemove','keydown','click'];
       var kick = function(){ if (started) return; started = true; evs.forEach(function(e){ window.removeEventListener(e, kick, true); }); go(); };
       evs.forEach(function(e){ window.addEventListener(e, kick, {capture:true, passive:true}); });

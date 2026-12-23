@@ -58,7 +58,7 @@
 
 ## Açık işler
 - (22.12) CPU koruması (insan kapısı) yayında → kullanıcı cPanel CPU değerini (önce %97) gönderecek; düşmediyse `/wp-admin/admin-ajax.php?action=tls_ajax_stats` kaydına bak. `inc/ajax-monitor.php` geçici teşhis; sorun bitince kaldırılabilir.
-- (19.12) Çeviri kaydı `/wp-admin/admin-ajax.php?action=tls_tr_log` birkaç gün sonra kontrol (bot mu gerçek okur mu).
+- (23.12) Çeviri kaydı incelendi: 492 çevirinin neredeyse hepsi bot (454 farklı IP, sahte Chrome 147–160, doğrudan /{dil}/ girişi, sınır her gün sabah dolu). Artık yeni çeviri yalnız okur dili MENÜDEN seçmişse (`tls_lang_pref`) kendiliğinden başlar; doğrudan gelen "🌐 Türkçe oku" düğmesini görür, basınca başlar. Hazır çeviriler herkese anında. Birkaç gün sonra kayıtta günlük sayı düştü mü bak.
 - (22.12) Webmail (Roundcube) ERR_TOO_MANY_REDIRECTS — sunucu tarafında, iki tarayıcıda da aynı; kullanıcı hostingle uğraşmak istemiyor → support@thetelos.org Gmail'e POP3 ile bağlanıyor (mail.thetelos.org:995 SSL).
 - DeepSeek bakiyesi 15.12'de bitti (meta/kategori/karosel/çift kayıt DeepSeek işleri durur) — kullanıcı yüklemedi.
 - `/thetelos-panel/api/fix-preamble.php?apply=1` (14 yazının başındaki model notu) — kullanıcı çalıştırdı mı kontrol et.
