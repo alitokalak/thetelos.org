@@ -57,6 +57,10 @@
 - **Aralık sonu – Ocak başı** Search Console birlikte değerlendirilecek (gösterim, dizindeki sayfa). İyileşme yoksa gizleme geri alınıp başka yol düşünülecek.
 
 ## Açık işler
+- (22.12) CPU koruması (insan kapısı) yayında → kullanıcı cPanel CPU değerini (önce %97) gönderecek; düşmediyse `/wp-admin/admin-ajax.php?action=tls_ajax_stats` kaydına bak. `inc/ajax-monitor.php` geçici teşhis; sorun bitince kaldırılabilir.
+- (19.12) Çeviri kaydı `/wp-admin/admin-ajax.php?action=tls_tr_log` birkaç gün sonra kontrol (bot mu gerçek okur mu).
+- (22.12) Webmail (Roundcube) ERR_TOO_MANY_REDIRECTS — sunucu tarafında, iki tarayıcıda da aynı; kullanıcı hostingle uğraşmak istemiyor → support@thetelos.org Gmail'e POP3 ile bağlanıyor (mail.thetelos.org:995 SSL).
+- DeepSeek bakiyesi 15.12'de bitti (meta/kategori/karosel/çift kayıt DeepSeek işleri durur) — kullanıcı yüklemedi.
 - `/thetelos-panel/api/fix-preamble.php?apply=1` (14 yazının başındaki model notu) — kullanıcı çalıştırdı mı kontrol et.
 - Eski düz "yakında" yer tutucuları DeepSeek yazar yazısıyla doldurma (öneri, onay bekliyor).
 - Haziran–Temmuz'dan kalan hiç yeniden yazılmamış yazılar (en zayıf grup) — Aralık değerlendirmesinden sonra.
