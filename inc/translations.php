@@ -79,7 +79,21 @@ function tls_lang_url( $pid, $lang ) {
 function tls_tr_src( $pid ) { return md5( (string) get_post_field( 'post_content', $pid ) . '|' . get_post_field( 'post_title', $pid ) ); }
 function tls_tr_get( $pid, $lang ) {
     $t = get_post_meta( $pid, '_tls_tr_' . $lang, true );
-    return ( is_array( $t ) && ! empty( $t['content'] ) && ( $t['src'] ?? '' ) === tls_tr_src( $pid ) ) ? $t : null;
+    if ( ! is_array( $t ) || empty( $t['content'] ) || ( $t['src'] ?? '' ) !== tls_tr_src( $pid ) ) return null;
+    // Kayıtlı eski çevirilerde de bozuk başlık/özet gösterilmez → özgün başlık (25.12.2026).
+    $orig = html_entity_decode( (string) get_post_field( 'post_title', $pid ), ENT_QUOTES, 'UTF-8' );
+    if ( tls_tr_is_note( (string) ( $t['title'] ?? '' ), $orig ) ) $t['title'] = $orig;
+    if ( tls_tr_is_note( (string) ( $t['excerpt'] ?? '' ), (string) get_post_field( 'post_excerpt', $pid ), 400 ) ) $t['excerpt'] = '';
+    return $t;
+}
+/** Çeviri yerine modelin kendi notu mu? ("The provided text is a book description…" başlık olmuştu, 25.12.2026) */
+function tls_tr_is_note( $txt, $orig, $extra = 30 ) {
+    $txt = trim( $txt );
+    if ( $txt === '' ) return false;
+    if ( mb_strlen( $txt ) > mb_strlen( $orig ) * 2.2 + $extra ) return true;
+    $re = '/\b(translations?|translated?|provided text|here(?:\'s| is| are)|you(?:\'ve| have)? provided|your (?:format|request)|book description|line [12]|i (?:can(?:not|\'t)?|need|don\'t|notice)|i\'(?:m|ll|d))\b/iu';
+    $txt = str_replace( '’', "'", $txt ); $orig = str_replace( '’', "'", $orig );
+    return preg_match( $re, $txt ) && ! preg_match( $re, $orig );
 }
 
 /* ── Çeviri sayfasında: başlık, içerik, özet, dil, noindex ── */
@@ -260,8 +274,9 @@ function tls_translate_post( $pid, $lang, &$err = '' ) {
     foreach ( $chunks as $i => $c ) $prompts[ 'c' . $i ] = "Translate the following part of an English book summary into natural, fluent $L for an educated reader.\n$rules\n\n$c";
     [ $book, $author ] = array_pad( preg_split( '/\s[–—-]\s(?=[^–—-]+$)/u', html_entity_decode( get_the_title( $pid ), ENT_QUOTES, 'UTF-8' ), 2 ), 2, '' );
     $excerpt = trim( wp_strip_all_tags( (string) get_post_field( 'post_excerpt', $pid ) ) );
-    $prompts['meta'] = "Translate into natural $L. Line 1 is a book title: use the established $L title if widely known, otherwise keep it. "
-        . "Line 2 is a one-sentence description: translate it naturally. Return exactly two lines, nothing else.\n" . $book . "\n" . ( $excerpt ?: '-' );
+    $prompts['meta'] = "Translate a book title" . ( $excerpt ? ' and its one-sentence description' : '' ) . " into natural $L. For the title use the established $L title if widely known, "
+        . "otherwise keep it unchanged. The title may be short or a single word; that is normal. Never comment, explain or ask. "
+        . "Answer only in this form: <t>title</t>" . ( $excerpt ? '<d>description</d>' : '' ) . "\n\nTitle: " . $book . ( $excerpt ? "\nDescription: " . $excerpt : '' );
 
     $res = tls_tr_multi( $prompts, 8000, 6 );
     $out = '';
@@ -273,9 +288,12 @@ function tls_translate_post( $pid, $lang, &$err = '' ) {
         if ( $t === '' || mb_strlen( wp_strip_all_tags( $t ) ) < $src_len * $min ) { $err = "parça $i eksik"; return false; }
         $out .= $t . "\n";
     }
-    $m = array_map( 'trim', explode( "\n", trim( (string) ( $res['meta'] ?? '' ) ) ) );
-    $tbook = ( $m[0] ?? '' ) !== '' ? $m[0] : $book;
-    $tex   = ( $m[1] ?? '' ) !== '-' ? ( $m[1] ?? '' ) : '';
+    // Yalnız etiketlerin içi alınır; model not yazarsa özgün başlık kalır.
+    $mt = (string) ( $res['meta'] ?? '' );
+    $tbook = preg_match( '~<t>(.*?)</t>~su', $mt, $m ) ? trim( wp_strip_all_tags( $m[1] ) ) : '';
+    if ( $tbook === '' || tls_tr_is_note( $tbook, $book ) ) $tbook = $book;
+    $tex = $excerpt && preg_match( '~<d>(.*?)</d>~su', $mt, $m ) ? trim( wp_strip_all_tags( $m[1] ) ) : '';
+    if ( tls_tr_is_note( $tex, $excerpt, 400 ) ) $tex = '';
     update_post_meta( $pid, '_tls_tr_' . $lang, [
         'title' => $author !== '' ? $tbook . ' – ' . $author : $tbook, 'content' => $out, 'excerpt' => $tex,
         'src' => tls_tr_src( $pid ), 't' => time(),
@@ -524,8 +542,8 @@ add_action( 'wp_footer', function () {
 
 // Yeni çeviri betiği önbellekteki eski sayfalarda yok → bir kez tüm önbelleği temizle.
 add_action( 'init', function () {
-    if ( get_option( 'tls_ui_purged' ) === 'v9' ) return;
-    update_option( 'tls_ui_purged', 'v9', true );
+    if ( get_option( 'tls_ui_purged' ) === 'v10' ) return;
+    update_option( 'tls_ui_purged', 'v10', true );
     do_action( 'litespeed_purge_all' );
 }, 99 );
 
