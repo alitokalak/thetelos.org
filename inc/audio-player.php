@@ -24,7 +24,7 @@ function tls_audio_player( $post_id ) {
         'fr' => 'L’audio est en anglais.', 'pt' => 'O áudio está em inglês.', 'zh' => '音频为英文。',
         'ru' => 'Аудиозапись на английском языке.', 'ja' => '音声は英語です。', 'ar' => 'التسجيل الصوتي باللغة الإنجليزية.',
     ][ function_exists( 'tls_cur_lang' ) ? tls_cur_lang() : '' ] ?? '';
-    if ( $note !== '' ) echo '<p class="tls-au-note" data-notr dir="auto" style="font:13px var(--tls-sans);color:var(--tls-muted);margin:0 0 8px">' . esc_html( $note ) . '</p>';
+    if ( $note !== '' ) echo '<p class="tls-au-note" data-notr dir="auto" style="font:13px var(--tls-sans);color:#5B6675;margin:0 0 8px">' . esc_html( $note ) . '</p>';
     ?>
 <div class="tls-audio" data-src="<?php echo esc_url( $url ); ?>" data-live="<?php echo esc_url( $live ); ?>">
   <button class="tls-au-skip" data-skip="-15" aria-label="15 seconds back">
@@ -42,13 +42,13 @@ function tls_audio_player( $post_id ) {
   <button class="tls-au-speed" aria-label="Playback speed">1×</button>
 </div>
 <style>
-.tls-audio{display:flex;align-items:center;gap:12px;background:#FBF4E6;border:1px solid #EFE2C4;border-radius:var(--tls-radius-lg);padding:12px 18px;margin:0 0 26px}
-.tls-audio button{background:none;border:0;cursor:pointer;color:var(--tls-bg-dark);padding:0;display:flex;align-items:center;justify-content:center}
-.tls-au-play{width:44px;height:44px;border-radius:50%;background:var(--tls-gold)!important;color:#fff!important;flex:0 0 44px}
+.tls-audio{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #E1E5EB;border-radius:12px;box-shadow:0 1px 3px rgba(16,34,64,.06);padding:12px 18px;margin:0 0 26px}
+.tls-audio button{background:none;border:0;cursor:pointer;color:#1B365D;padding:0;display:flex;align-items:center;justify-content:center}
+.tls-au-play{width:44px;height:44px;border-radius:50%;background:#1B365D!important;color:#fff!important;flex:0 0 44px;transition:background .15s}.tls-au-play:hover{background:#27497B!important}
 .tls-audio.loading .tls-au-play{opacity:.6}.tls-au-play .i-pause{display:none}.tls-audio.playing .i-play{display:none}.tls-audio.playing .i-pause{display:block}
-.tls-au-seek{flex:1;min-width:60px;accent-color:var(--tls-gold);height:4px}
-.tls-au-time{font:13px var(--tls-sans);color:var(--tls-muted);white-space:nowrap}
-.tls-au-speed{font:600 12px var(--tls-sans)!important;border:1px solid var(--tls-border)!important;border-radius:999px!important;padding:4px 10px!important}
+.tls-au-seek{flex:1;min-width:60px;accent-color:#1B365D;height:4px}
+.tls-au-time{font:13px var(--tls-sans);color:#5B6675;white-space:nowrap}
+.tls-au-speed{font:600 12px var(--tls-sans)!important;border:1px solid #D5DBE4!important;border-radius:999px!important;padding:4px 10px!important}
 @media (max-width:600px){.tls-audio{gap:8px;padding:10px 12px}.tls-au-time{font-size:12px}}
 </style>
 <script>

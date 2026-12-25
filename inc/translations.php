@@ -142,8 +142,8 @@ add_action( 'wp_footer', function () {
     foreach ( TLS_LANGS as $code => $v ) $urls[ $code ] = tls_lang_url( $pid, $code );
     ?>
 <style>
-.tls-lang-bar{font-family:var(--tls-sans);font-size:13px;color:var(--tls-muted);margin:0 0 22px;padding:10px 14px;border:1px solid var(--tls-border);border-radius:8px;background:#faf8f3}
-.tls-lang-bar a{color:var(--tls-muted);text-decoration:none}.tls-lang-bar a:hover{color:var(--tls-gold)}.tls-lang-bar b{color:var(--tls-bg-dark)}
+.tls-lang-bar{font-family:var(--tls-sans);font-size:13px;color:#B4BCC8;margin:0 0 22px;padding:12px 18px;border:1px solid #E1E5EB;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(16,34,64,.06)}
+.tls-lang-bar a{color:#5B6675!important;text-decoration:none!important;border:0!important}.tls-lang-bar a:hover{color:#1B365D!important;text-decoration:underline!important;text-underline-offset:4px}.tls-lang-bar b{color:#1B365D}
 .tls-tr-wait{font-family:var(--tls-sans);font-size:14px;margin:0 0 22px;padding:12px 16px;border-radius:8px;background:rgba(184,146,42,.1);color:#7a5f16}
 .tls-tr-btn{font:inherit;font-weight:600;cursor:pointer;padding:6px 14px;border:1px solid #b8922a;border-radius:6px;background:#fff;color:#7a5f16}.tls-tr-btn:hover{background:#b8922a;color:#fff}
 .tls-tr-spin{display:inline-block;width:12px;height:12px;border:2px solid #b8922a;border-right-color:transparent;border-radius:50%;animation:tlsspin .8s linear infinite;vertical-align:-1px}
