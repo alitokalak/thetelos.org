@@ -18,6 +18,13 @@ function tls_audio_player( $post_id ) {
         return;
     }
     $dur  = $secs > 0 ? sprintf( '%d:%02d', floor( $secs / 60 ), $secs % 60 ) : '0:00';
+    // Ses yalnız İngilizce: dil sayfalarında okura söylenir (hazır çeviri; data-notr → arayüz çevirisine gitmez).
+    $note = [
+        'tr' => 'Ses kaydı İngilizcedir.', 'es' => 'El audio está en inglés.', 'de' => 'Die Audiofassung ist auf Englisch.',
+        'fr' => 'L’audio est en anglais.', 'pt' => 'O áudio está em inglês.', 'zh' => '音频为英文。',
+        'ru' => 'Аудиозапись на английском языке.', 'ja' => '音声は英語です。', 'ar' => 'التسجيل الصوتي باللغة الإنجليزية.',
+    ][ function_exists( 'tls_cur_lang' ) ? tls_cur_lang() : '' ] ?? '';
+    if ( $note !== '' ) echo '<p class="tls-au-note" data-notr dir="auto" style="font:13px var(--tls-sans);color:var(--tls-muted);margin:0 0 8px">' . esc_html( $note ) . '</p>';
     ?>
 <div class="tls-audio" data-src="<?php echo esc_url( $url ); ?>" data-live="<?php echo esc_url( $live ); ?>">
   <button class="tls-au-skip" data-skip="-15" aria-label="15 seconds back">

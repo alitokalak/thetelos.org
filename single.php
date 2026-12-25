@@ -174,6 +174,13 @@ $reading_time = function_exists( 'thetelos_post_reading_time' ) ? thetelos_post_
                         <span class="tls-meta-label">Reading time</span>
                         <span class="tls-meta-value"><?php echo esc_html( $reading_time ); ?></span>
                     </div>
+                    <?php $tls_listen = trim( (string) get_post_meta( $post_id, '_tls_audio_url', true ) ) !== '' ? (int) get_post_meta( $post_id, '_tls_audio_seconds', true ) : 0;
+                    if ( $tls_listen >= 60 ) : /* okuma ve ses süresi karışmasın (25.12.2026) */ ?>
+                    <div class="tls-meta-item">
+                        <span class="tls-meta-label">Listening time</span>
+                        <span class="tls-meta-value"><?php echo (int) floor( $tls_listen / 60 ); ?> min listen</span>
+                    </div>
+                    <?php endif; ?>
                     <div class="tls-meta-item">
                         <span class="tls-meta-label">Published</span>
                         <span class="tls-meta-value"><?php
